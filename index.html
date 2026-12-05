@@ -450,12 +450,21 @@
 
       for (let i = 0; i < numSamples; i++) {
         const t = i / sampleRate;
-        const freq = (freq2 && t > durationSec * 0.45) ? freq2 : freq1;
-        // Penguatan 4.5x lalu hard-clip agar energi suara di speaker HP maksimal
-        const raw = Math.sin(2 * Math.PI * freq * t) * 4.5;
-        const clipped = Math.max(-1, Math.min(1, raw));
-        const fade = i > numSamples - 440 ? (numSamples - i) / 440 : 1;
-        view.setInt16(44 + i * 2, clipped * fade * 32767, true);
+        const baseFreq = (freq2 && t > durationSec * 0.45) ? freq2 : freq1;
+        // Sentakan bas awal (kick transient) agar bunyi terasa empuk & mantap
+        const punchFreq = baseFreq + 85 * Math.exp(-t * 130);
+
+        // Gelombang sinus bas utama + oktaf rendah hangat agar tetap terdengar jelas di speaker HP
+        const fundamental = Math.sin(2 * Math.PI * punchFreq * t);
+        const warmOctave = 0.45 * Math.sin(2 * Math.PI * (baseFreq * 2) * t);
+
+        // Saturasi hangat (tanh) mengangkat volume bas tanpa distorsi cempreng
+        const saturated = Math.tanh((fundamental + warmOctave) * 2.6);
+
+        // Fade-in 5ms dan fade-out 15ms agar bebas bunyi "klik"
+        const fadeIn = i < 220 ? i / 220 : 1;
+        const fadeOut = i > numSamples - 660 ? (numSamples - i) / 660 : 1;
+        view.setInt16(44 + i * 2, saturated * fadeIn * fadeOut * 32767, true);
       }
 
       return URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
@@ -464,11 +473,13 @@
     function unlockScannerAudio() {
       try {
         if (!loudSuccessAudio) {
-          loudSuccessAudio = new Audio(buildClippedWavUrl(2750, 3150, 0.19));
+          // Nada bas hangat "dung-dung" (185 Hz -> 245 Hz)
+          loudSuccessAudio = new Audio(buildClippedWavUrl(185, 245, 0.24));
           loudSuccessAudio.volume = 1.0;
         }
         if (!loudErrorAudio) {
-          loudErrorAudio = new Audio(buildClippedWavUrl(520, 330, 0.35));
+          // Nada bas rendah peringatan (145 Hz -> 105 Hz)
+          loudErrorAudio = new Audio(buildClippedWavUrl(145, 105, 0.38));
           loudErrorAudio.volume = 1.0;
         }
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -500,7 +511,7 @@
       try {
         unlockScannerAudio();
 
-        // 1. Jalur HTML5 <audio> (paling lantang di Chrome Android saat kamera aktif)
+        // 1. Jalur HTML5 <audio> berkarakter bas bulat
         const audioEl = isSuccess ? loudSuccessAudio : loudErrorAudio;
         if (audioEl) {
           audioEl.pause();
@@ -509,65 +520,73 @@
           audioEl.play().catch(() => {});
         }
 
-        // 2. Getar HP sebagai konfirmasi tambahan
+        // 2. Getar HP sebagai konfirmasi fisik
         if (navigator.vibrate) {
           navigator.vibrate(isSuccess ? 120 : [130, 70, 200]);
         }
 
-        // 3. Jalur Dual-Oscillator Web Audio API (2.750Hz - 3.150Hz)
+        // 3. Jalur Dual-Oscillator Bas + Filter Low-Pass (memangkas nada cempreng)
         if (!sharedBeepCtx) return;
         const now = sharedBeepCtx.currentTime;
-        const osc1 = sharedBeepCtx.createOscillator();
-        const osc2 = sharedBeepCtx.createOscillator();
+        const oscSub = sharedBeepCtx.createOscillator();
+        const oscWarm = sharedBeepCtx.createOscillator();
+        const lowPass = sharedBeepCtx.createBiquadFilter();
         const gain = sharedBeepCtx.createGain();
         const compressor = sharedBeepCtx.createDynamicsCompressor();
 
-        compressor.threshold.setValueAtTime(-3, now);
-        compressor.knee.setValueAtTime(6, now);
-        compressor.ratio.setValueAtTime(16, now);
-        compressor.attack.setValueAtTime(0.001, now);
-        compressor.release.setValueAtTime(0.08, now);
+        // Potong semua frekuensi tinggi di atas 850 Hz agar suara bulat dan tidak cempreng
+        lowPass.type = "lowpass";
+        lowPass.frequency.setValueAtTime(850, now);
+        lowPass.Q.setValueAtTime(1.2, now);
+
+        compressor.threshold.setValueAtTime(-4, now);
+        compressor.knee.setValueAtTime(8, now);
+        compressor.ratio.setValueAtTime(14, now);
+        compressor.attack.setValueAtTime(0.002, now);
+        compressor.release.setValueAtTime(0.1, now);
 
         if (isSuccess) {
-          osc1.type = "square";
-          osc2.type = "sawtooth";
-          osc1.frequency.setValueAtTime(2750, now);
-          osc1.frequency.setValueAtTime(3150, now + 0.08);
-          osc2.frequency.setValueAtTime(2755, now);
-          osc2.frequency.setValueAtTime(3155, now + 0.08);
+          oscSub.type = "sine";
+          oscWarm.type = "triangle";
+          oscSub.frequency.setValueAtTime(185, now);
+          oscSub.frequency.setValueAtTime(245, now + 0.10);
+          oscWarm.frequency.setValueAtTime(370, now);
+          oscWarm.frequency.setValueAtTime(490, now + 0.10);
 
-          gain.gain.setValueAtTime(5.0, now);
-          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.19);
+          gain.gain.setValueAtTime(4.2, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.24);
 
-          osc1.connect(gain);
-          osc2.connect(gain);
+          oscSub.connect(lowPass);
+          oscWarm.connect(lowPass);
+          lowPass.connect(gain);
           gain.connect(compressor);
           compressor.connect(sharedBeepCtx.destination);
 
-          osc1.start(now);
-          osc2.start(now);
-          osc1.stop(now + 0.20);
-          osc2.stop(now + 0.20);
+          oscSub.start(now);
+          oscWarm.start(now);
+          oscSub.stop(now + 0.25);
+          oscWarm.stop(now + 0.25);
         } else {
-          osc1.type = "sawtooth";
-          osc2.type = "square";
-          osc1.frequency.setValueAtTime(520, now);
-          osc1.frequency.setValueAtTime(330, now + 0.16);
-          osc2.frequency.setValueAtTime(525, now);
-          osc2.frequency.setValueAtTime(335, now + 0.16);
+          oscSub.type = "sine";
+          oscWarm.type = "triangle";
+          oscSub.frequency.setValueAtTime(145, now);
+          oscSub.frequency.setValueAtTime(105, now + 0.18);
+          oscWarm.frequency.setValueAtTime(290, now);
+          oscWarm.frequency.setValueAtTime(210, now + 0.18);
 
-          gain.gain.setValueAtTime(4.5, now);
-          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+          gain.gain.setValueAtTime(4.0, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.38);
 
-          osc1.connect(gain);
-          osc2.connect(gain);
+          oscSub.connect(lowPass);
+          oscWarm.connect(lowPass);
+          lowPass.connect(gain);
           gain.connect(compressor);
           compressor.connect(sharedBeepCtx.destination);
 
-          osc1.start(now);
-          osc2.start(now);
-          osc1.stop(now + 0.36);
-          osc2.stop(now + 0.36);
+          oscSub.start(now);
+          oscWarm.start(now);
+          oscSub.stop(now + 0.39);
+          oscWarm.stop(now + 0.39);
         }
       } catch (e) {}
     }
