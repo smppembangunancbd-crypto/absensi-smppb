@@ -223,6 +223,9 @@
       statusHari: "Aktif"
     };
     let soundEnabled = true;
+    let sharedBeepCtx = null;
+    let loudSuccessAudio = null;
+    let loudErrorAudio = null;
     let videoStream = null;
     let scanLoopId = null;
     let nativeDetector = null;
@@ -419,25 +422,153 @@
       }
     }
 
+    function buildClippedWavUrl(freq1, freq2, durationSec) {
+      const sampleRate = 44100;
+      const numSamples = Math.floor(sampleRate * durationSec);
+      const buffer = new ArrayBuffer(44 + numSamples * 2);
+      const view = new DataView(buffer);
+
+      function writeStr(offset, str) {
+        for (let i = 0; i < str.length; i++) {
+          view.setUint8(offset + i, str.charCodeAt(i));
+        }
+      }
+
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + numSamples * 2, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, numSamples * 2, true);
+
+      for (let i = 0; i < numSamples; i++) {
+        const t = i / sampleRate;
+        const freq = (freq2 && t > durationSec * 0.45) ? freq2 : freq1;
+        // Penguatan 4.5x lalu hard-clip agar energi suara di speaker HP maksimal
+        const raw = Math.sin(2 * Math.PI * freq * t) * 4.5;
+        const clipped = Math.max(-1, Math.min(1, raw));
+        const fade = i > numSamples - 440 ? (numSamples - i) / 440 : 1;
+        view.setInt16(44 + i * 2, clipped * fade * 32767, true);
+      }
+
+      return URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
+    }
+
+    function unlockScannerAudio() {
+      try {
+        if (!loudSuccessAudio) {
+          loudSuccessAudio = new Audio(buildClippedWavUrl(2750, 3150, 0.19));
+          loudSuccessAudio.volume = 1.0;
+        }
+        if (!loudErrorAudio) {
+          loudErrorAudio = new Audio(buildClippedWavUrl(520, 330, 0.35));
+          loudErrorAudio.volume = 1.0;
+        }
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx && !sharedBeepCtx) {
+          sharedBeepCtx = new AudioCtx();
+        }
+        if (sharedBeepCtx && sharedBeepCtx.state === "suspended") {
+          sharedBeepCtx.resume();
+        }
+      } catch (e) {}
+    }
+
+    // Otomatis aktifkan izin audio penuh saat layar HP pertama disentuh
+    document.addEventListener("pointerdown", unlockScannerAudio, { once: true });
+
     function toggleSound() {
       soundEnabled = !soundEnabled;
       document.getElementById("btnAudio").innerHTML = soundEnabled
         ? '<i class="fa-solid fa-volume-high"></i>'
         : '<i class="fa-solid fa-volume-xmark text-slate-500"></i>';
+      if (soundEnabled) {
+        unlockScannerAudio();
+        playBeep(true);
+      }
     }
 
     function playBeep(isSuccess) {
       if (!soundEnabled) return;
       try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.frequency.setValueAtTime(isSuccess ? 950 : 300, ctx.currentTime);
-        gain.gain.setValueAtTime(0.28, ctx.currentTime);
-        osc.start();
-        osc.stop(ctx.currentTime + (isSuccess ? 0.16 : 0.35));
+        unlockScannerAudio();
+
+        // 1. Jalur HTML5 <audio> (paling lantang di Chrome Android saat kamera aktif)
+        const audioEl = isSuccess ? loudSuccessAudio : loudErrorAudio;
+        if (audioEl) {
+          audioEl.pause();
+          audioEl.currentTime = 0;
+          audioEl.volume = 1.0;
+          audioEl.play().catch(() => {});
+        }
+
+        // 2. Getar HP sebagai konfirmasi tambahan
+        if (navigator.vibrate) {
+          navigator.vibrate(isSuccess ? 120 : [130, 70, 200]);
+        }
+
+        // 3. Jalur Dual-Oscillator Web Audio API (2.750Hz - 3.150Hz)
+        if (!sharedBeepCtx) return;
+        const now = sharedBeepCtx.currentTime;
+        const osc1 = sharedBeepCtx.createOscillator();
+        const osc2 = sharedBeepCtx.createOscillator();
+        const gain = sharedBeepCtx.createGain();
+        const compressor = sharedBeepCtx.createDynamicsCompressor();
+
+        compressor.threshold.setValueAtTime(-3, now);
+        compressor.knee.setValueAtTime(6, now);
+        compressor.ratio.setValueAtTime(16, now);
+        compressor.attack.setValueAtTime(0.001, now);
+        compressor.release.setValueAtTime(0.08, now);
+
+        if (isSuccess) {
+          osc1.type = "square";
+          osc2.type = "sawtooth";
+          osc1.frequency.setValueAtTime(2750, now);
+          osc1.frequency.setValueAtTime(3150, now + 0.08);
+          osc2.frequency.setValueAtTime(2755, now);
+          osc2.frequency.setValueAtTime(3155, now + 0.08);
+
+          gain.gain.setValueAtTime(5.0, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.19);
+
+          osc1.connect(gain);
+          osc2.connect(gain);
+          gain.connect(compressor);
+          compressor.connect(sharedBeepCtx.destination);
+
+          osc1.start(now);
+          osc2.start(now);
+          osc1.stop(now + 0.20);
+          osc2.stop(now + 0.20);
+        } else {
+          osc1.type = "sawtooth";
+          osc2.type = "square";
+          osc1.frequency.setValueAtTime(520, now);
+          osc1.frequency.setValueAtTime(330, now + 0.16);
+          osc2.frequency.setValueAtTime(525, now);
+          osc2.frequency.setValueAtTime(335, now + 0.16);
+
+          gain.gain.setValueAtTime(4.5, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+
+          osc1.connect(gain);
+          osc2.connect(gain);
+          gain.connect(compressor);
+          compressor.connect(sharedBeepCtx.destination);
+
+          osc1.start(now);
+          osc2.start(now);
+          osc1.stop(now + 0.36);
+          osc2.stop(now + 0.36);
+        }
       } catch (e) {}
     }
 
@@ -465,6 +596,7 @@
     }
 
     async function startCamera() {
+      unlockScannerAudio();
       stopCamera();
       const video = document.getElementById("videoPreview");
       const placeholder = document.getElementById("cameraPlaceholder");
@@ -744,7 +876,6 @@
       overlay.classList.add("flex");
 
       if (notifTimeout) clearTimeout(notifTimeout);
-      // Titik tengah antara 2000ms dan 1500ms -> 1500ms (1.75 detik)
       notifTimeout = setTimeout(() => {
         hideNotifOverlay();
       }, 900);
