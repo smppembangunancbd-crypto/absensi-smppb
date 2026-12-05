@@ -224,8 +224,8 @@
     };
     let soundEnabled = true;
     let sharedBeepCtx = null;
-    let scannerBeepSuccessAudio = null;
-    let scannerBeepErrorAudio = null;
+    let chimeSuccessAudio = null;
+    let chimeErrorAudio = null;
     let videoStream = null;
     let scanLoopId = null;
     let nativeDetector = null;
@@ -422,9 +422,10 @@
       }
     }
 
-    function createCleanBeepWavUrl(freq, durationSec, volumeBoost) {
+    function createElegantChimeWavUrl(notes) {
       const sampleRate = 44100;
-      const numSamples = Math.floor(sampleRate * durationSec);
+      const totalDuration = notes.reduce((maxT, n) => Math.max(maxT, n.start + n.duration), 0);
+      const numSamples = Math.floor(sampleRate * totalDuration);
       const buffer = new ArrayBuffer(44 + numSamples * 2);
       const view = new DataView(buffer);
 
@@ -448,13 +449,33 @@
       writeStr(36, "data");
       view.setUint32(40, numSamples * 2, true);
 
+      const normFactor = Math.tanh(1.65);
+
       for (let i = 0; i < numSamples; i++) {
         const t = i / sampleRate;
-        const wave = Math.sin(2 * Math.PI * freq * t) * volumeBoost;
-        const softClip = Math.tanh(wave);
-        const fadeIn = i < 150 ? i / 150 : 1;
-        const fadeOut = i > numSamples - 350 ? (numSamples - i) / 350 : 1;
-        view.setInt16(44 + i * 2, softClip * fadeIn * fadeOut * 32767, true);
+        let mix = 0;
+
+        for (let k = 0; k < notes.length; k++) {
+          const n = notes[k];
+          if (t >= n.start && t <= n.start + n.duration) {
+            const localT = t - n.start;
+            // Attack halus 4ms agar bebas bunyi klik + resonansi lonceng alami
+            const attack = localT < 0.004 ? localT / 0.004 : 1;
+            const envMain = attack * Math.exp(-localT * n.decay);
+            const envHarmonic = attack * Math.exp(-localT * (n.decay * 2.1));
+
+            const fundamental = Math.sin(2 * Math.PI * n.freq * localT) * envMain;
+            const octaveShimmer = 0.32 * Math.sin(2 * Math.PI * (n.freq * 2) * localT) * envHarmonic;
+            const fifthBell = 0.10 * Math.sin(2 * Math.PI * (n.freq * 3) * localT) * envHarmonic;
+
+            mix += (fundamental + octaveShimmer + fifthBell) * n.gain;
+          }
+        }
+
+        // Soft-limiter hangat agar suara lantang di speaker HP namun tetap jernih & elegan
+        const polished = Math.tanh(mix * 1.65) / normFactor;
+        const tailFade = i > numSamples - 400 ? (numSamples - i) / 400 : 1;
+        view.setInt16(44 + i * 2, polished * tailFade * 32767, true);
       }
 
       return URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
@@ -462,13 +483,21 @@
 
     function unlockScannerAudio() {
       try {
-        if (!scannerBeepSuccessAudio) {
-          scannerBeepSuccessAudio = new Audio(createCleanBeepWavUrl(1150, 0.16, 2.2));
-          scannerBeepSuccessAudio.volume = 1.0;
+        if (!chimeSuccessAudio) {
+          // Lonceng harmonis dua nada naik: G5 (783.99 Hz) -> C6 (1046.50 Hz)
+          chimeSuccessAudio = new Audio(createElegantChimeWavUrl([
+            { freq: 783.99, start: 0.00, duration: 0.24, decay: 13, gain: 0.90 },
+            { freq: 1046.50, start: 0.095, duration: 0.28, decay: 10, gain: 1.05 }
+          ]));
+          chimeSuccessAudio.volume = 1.0;
         }
-        if (!scannerBeepErrorAudio) {
-          scannerBeepErrorAudio = new Audio(createCleanBeepWavUrl(320, 0.35, 2.2));
-          scannerBeepErrorAudio.volume = 1.0;
+        if (!chimeErrorAudio) {
+          // Nada lembut dua ketukan turun: D5 (587.33 Hz) -> A4 (440.00 Hz)
+          chimeErrorAudio = new Audio(createElegantChimeWavUrl([
+            { freq: 587.33, start: 0.00, duration: 0.22, decay: 13, gain: 0.90 },
+            { freq: 440.00, start: 0.13, duration: 0.28, decay: 10, gain: 0.95 }
+          ]));
+          chimeErrorAudio.volume = 1.0;
         }
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (AudioCtx && !sharedBeepCtx) {
@@ -493,45 +522,70 @@
       }
     }
 
+    function playWebAudioChime(isSuccess) {
+      if (!sharedBeepCtx) return;
+      const now = sharedBeepCtx.currentTime;
+      const sequence = isSuccess
+        ? [
+            { freq: 783.99, offset: 0.00, dur: 0.24 },
+            { freq: 1046.50, offset: 0.095, dur: 0.28 }
+          ]
+        : [
+            { freq: 587.33, offset: 0.00, dur: 0.22 },
+            { freq: 440.00, offset: 0.13, dur: 0.28 }
+          ];
+
+      sequence.forEach(item => {
+        const oscMain = sharedBeepCtx.createOscillator();
+        const oscOver = sharedBeepCtx.createOscillator();
+        const gainMain = sharedBeepCtx.createGain();
+        const gainOver = sharedBeepCtx.createGain();
+
+        oscMain.type = "sine";
+        oscOver.type = "sine";
+        oscMain.frequency.setValueAtTime(item.freq, now + item.offset);
+        oscOver.frequency.setValueAtTime(item.freq * 2, now + item.offset);
+
+        gainMain.gain.setValueAtTime(0.001, now + item.offset);
+        gainMain.gain.linearRampToValueAtTime(0.95, now + item.offset + 0.005);
+        gainMain.gain.exponentialRampToValueAtTime(0.001, now + item.offset + item.dur);
+
+        gainOver.gain.setValueAtTime(0.001, now + item.offset);
+        gainOver.gain.linearRampToValueAtTime(0.28, now + item.offset + 0.005);
+        gainOver.gain.exponentialRampToValueAtTime(0.001, now + item.offset + (item.dur * 0.6));
+
+        oscMain.connect(gainMain);
+        oscOver.connect(gainOver);
+        gainMain.connect(sharedBeepCtx.destination);
+        gainOver.connect(sharedBeepCtx.destination);
+
+        oscMain.start(now + item.offset);
+        oscOver.start(now + item.offset);
+        oscMain.stop(now + item.offset + item.dur + 0.01);
+        oscOver.stop(now + item.offset + item.dur + 0.01);
+      });
+    }
+
     function playBeep(isSuccess) {
       if (!soundEnabled) return;
       try {
         unlockScannerAudio();
 
-        const audioEl = isSuccess ? scannerBeepSuccessAudio : scannerBeepErrorAudio;
+        const audioEl = isSuccess ? chimeSuccessAudio : chimeErrorAudio;
         if (audioEl) {
           audioEl.pause();
           audioEl.currentTime = 0;
           audioEl.volume = 1.0;
-          audioEl.play().catch(() => {});
+          const playPromise = audioEl.play();
+          if (playPromise && typeof playPromise.catch === "function") {
+            playPromise.catch(() => playWebAudioChime(isSuccess));
+          }
+        } else {
+          playWebAudioChime(isSuccess);
         }
-
-        if (!sharedBeepCtx) return;
-        const now = sharedBeepCtx.currentTime;
-        const osc = sharedBeepCtx.createOscillator();
-        const gain = sharedBeepCtx.createGain();
-        const compressor = sharedBeepCtx.createDynamicsCompressor();
-
-        compressor.threshold.setValueAtTime(-6, now);
-        compressor.knee.setValueAtTime(10, now);
-        compressor.ratio.setValueAtTime(12, now);
-        compressor.attack.setValueAtTime(0.002, now);
-        compressor.release.setValueAtTime(0.08, now);
-
-        osc.type = isSuccess ? "triangle" : "sine";
-        osc.frequency.setValueAtTime(isSuccess ? 1150 : 320, now);
-
-        gain.gain.setValueAtTime(1.8, now);
-        gain.gain.setValueAtTime(1.8, now + (isSuccess ? 0.13 : 0.30));
-        gain.gain.exponentialRampToValueAtTime(0.01, now + (isSuccess ? 0.16 : 0.35));
-
-        osc.connect(gain);
-        gain.connect(compressor);
-        compressor.connect(sharedBeepCtx.destination);
-
-        osc.start(now);
-        osc.stop(now + (isSuccess ? 0.17 : 0.36));
-      } catch (e) {}
+      } catch (e) {
+        playWebAudioChime(isSuccess);
+      }
     }
 
     async function populateCameras() {
