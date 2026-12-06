@@ -814,13 +814,15 @@
         try {
           const response = await fetch(job.gasUrl, {
             method: "POST",
+            redirect: "follow",
+            cache: "no-store",
             headers: { "Content-Type": "text/plain;charset=utf-8" },
             body: JSON.stringify({
               idUser: job.code,
               mode: job.mode,
               metode: "Kamera Live Eksternal"
             })
-          });
+          })
 
           const res = await response.json();
 
