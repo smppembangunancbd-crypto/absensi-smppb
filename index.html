@@ -251,7 +251,6 @@
 
     function getDailyAttendanceRecord() {
       try {
-        // Bersihkan cache tanggal hari-hari sebelumnya agar memori browser tetap ringan
         const todayKey = getTodayDateKey();
         for (let i = localStorage.length - 1; i >= 0; i--) {
           const k = localStorage.key(i);
@@ -368,7 +367,6 @@
       const masukBase = timeToMinutes(todayScheduleConfig.jamMasuk || "07:00");
       const pulangBase = timeToMinutes(todayScheduleConfig.jamPulang || "14:00");
 
-      // Sesi Masuk & Pulang dimulai 2 jam (120 menit) sebelum jadwal masuk dan jadwal pulang
       const bukaMasukMinutes = Math.max(0, masukBase - 120);
       const bukaPulangMinutes = Math.max(bukaMasukMinutes + 60, pulangBase - 120);
 
@@ -386,7 +384,6 @@
       const now = new Date();
       const nowMinutes = (now.getHours() * 60) + now.getMinutes();
 
-      // Mulai 2 jam sebelum jam pulang, otomatis pindah ke mode PULANG (OUT); sebelumnya mode MASUK (IN)
       const targetMode = nowMinutes >= bukaPulangMinutes ? "OUT" : "IN";
       if (scanMode !== targetMode) {
         setScanMode(targetMode, false);
@@ -422,10 +419,55 @@
       }
     }
 
+    // ==================== AUDIO ENGINE: HARPA & MARIMBA LEMBUT (Cmaj9) ====================
+    const CHIME_SUCCESS_NOTES = [
+      { freq: 329.63, start: 0.000, duration: 0.55, decay: 6.5, gain: 0.85 }, // E4
+      { freq: 392.00, start: 0.075, duration: 0.55, decay: 6.2, gain: 0.85 }, // G4
+      { freq: 493.88, start: 0.150, duration: 0.60, decay: 5.8, gain: 0.90 }, // B4
+      { freq: 587.33, start: 0.225, duration: 0.72, decay: 4.8, gain: 1.00 }  // D5
+    ];
+
+    const CHIME_ERROR_NOTES = [
+      { freq: 329.63, start: 0.000, duration: 0.36, decay: 8.5, gain: 0.85 }, // E4
+      { freq: 261.63, start: 0.140, duration: 0.46, decay: 7.2, gain: 0.90 }  // C4
+    ];
+
     function createElegantChimeWavUrl(notes) {
       const sampleRate = 44100;
       const totalDuration = notes.reduce((maxT, n) => Math.max(maxT, n.start + n.duration), 0);
       const numSamples = Math.floor(sampleRate * totalDuration);
+      const rawSamples = new Float32Array(numSamples);
+      const attackTime = 0.018; // 18ms attack lembut seperti felt mallet / petikan harpa
+
+      let peak = 0;
+      for (let i = 0; i < numSamples; i++) {
+        const t = i / sampleRate;
+        let mix = 0;
+
+        for (let k = 0; k < notes.length; k++) {
+          const n = notes[k];
+          if (t >= n.start && t <= n.start + n.duration) {
+            const localT = t - n.start;
+            const attack = localT < attackTime
+              ? 0.5 * (1 - Math.cos(Math.PI * (localT / attackTime)))
+              : 1;
+
+            const envMain = attack * Math.exp(-localT * n.decay);
+            const envMallet = attack * Math.exp(-localT * 24);
+
+            // Nada dasar murni + sentuhan hangat oktaf tipis hanya di awal petikan
+            const fundamental = Math.sin(2 * Math.PI * n.freq * localT) * envMain;
+            const warmTouch = 0.10 * Math.sin(2 * Math.PI * (n.freq * 2) * localT) * envMallet;
+
+            mix += (fundamental + warmTouch) * n.gain;
+          }
+        }
+
+        rawSamples[i] = mix;
+        const absVal = Math.abs(mix);
+        if (absVal > peak) peak = absVal;
+      }
+
       const buffer = new ArrayBuffer(44 + numSamples * 2);
       const view = new DataView(buffer);
 
@@ -449,33 +491,12 @@
       writeStr(36, "data");
       view.setUint32(40, numSamples * 2, true);
 
-      const normFactor = Math.tanh(1.65);
-
+      // Normalisasi bersih tanpa saturasi/clipping agar suara jernih & tidak nyaring
+      const scale = peak > 0 ? (0.72 / peak) : 1;
       for (let i = 0; i < numSamples; i++) {
-        const t = i / sampleRate;
-        let mix = 0;
-
-        for (let k = 0; k < notes.length; k++) {
-          const n = notes[k];
-          if (t >= n.start && t <= n.start + n.duration) {
-            const localT = t - n.start;
-            // Attack halus 4ms agar bebas bunyi klik + resonansi lonceng alami
-            const attack = localT < 0.004 ? localT / 0.004 : 1;
-            const envMain = attack * Math.exp(-localT * n.decay);
-            const envHarmonic = attack * Math.exp(-localT * (n.decay * 2.1));
-
-            const fundamental = Math.sin(2 * Math.PI * n.freq * localT) * envMain;
-            const octaveShimmer = 0.32 * Math.sin(2 * Math.PI * (n.freq * 2) * localT) * envHarmonic;
-            const fifthBell = 0.10 * Math.sin(2 * Math.PI * (n.freq * 3) * localT) * envHarmonic;
-
-            mix += (fundamental + octaveShimmer + fifthBell) * n.gain;
-          }
-        }
-
-        // Soft-limiter hangat agar suara lantang di speaker HP namun tetap jernih & elegan
-        const polished = Math.tanh(mix * 1.65) / normFactor;
-        const tailFade = i > numSamples - 400 ? (numSamples - i) / 400 : 1;
-        view.setInt16(44 + i * 2, polished * tailFade * 32767, true);
+        const tailFade = i > numSamples - 660 ? (numSamples - i) / 660 : 1;
+        const sample = rawSamples[i] * scale * tailFade;
+        view.setInt16(44 + i * 2, sample * 32767, true);
       }
 
       return URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
@@ -484,20 +505,12 @@
     function unlockScannerAudio() {
       try {
         if (!chimeSuccessAudio) {
-          // Lonceng harmonis dua nada naik: G5 (783.99 Hz) -> C6 (1046.50 Hz)
-          chimeSuccessAudio = new Audio(createElegantChimeWavUrl([
-            { freq: 783.99, start: 0.00, duration: 0.24, decay: 13, gain: 0.90 },
-            { freq: 1046.50, start: 0.095, duration: 0.28, decay: 10, gain: 1.05 }
-          ]));
-          chimeSuccessAudio.volume = 1.0;
+          chimeSuccessAudio = new Audio(createElegantChimeWavUrl(CHIME_SUCCESS_NOTES));
+          chimeSuccessAudio.volume = 0.75;
         }
         if (!chimeErrorAudio) {
-          // Nada lembut dua ketukan turun: D5 (587.33 Hz) -> A4 (440.00 Hz)
-          chimeErrorAudio = new Audio(createElegantChimeWavUrl([
-            { freq: 587.33, start: 0.00, duration: 0.22, decay: 13, gain: 0.90 },
-            { freq: 440.00, start: 0.13, duration: 0.28, decay: 10, gain: 0.95 }
-          ]));
-          chimeErrorAudio.volume = 1.0;
+          chimeErrorAudio = new Audio(createElegantChimeWavUrl(CHIME_ERROR_NOTES));
+          chimeErrorAudio.volume = 0.70;
         }
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (AudioCtx && !sharedBeepCtx) {
@@ -525,17 +538,9 @@
     function playWebAudioChime(isSuccess) {
       if (!sharedBeepCtx) return;
       const now = sharedBeepCtx.currentTime;
-      const sequence = isSuccess
-        ? [
-            { freq: 783.99, offset: 0.00, dur: 0.24 },
-            { freq: 1046.50, offset: 0.095, dur: 0.28 }
-          ]
-        : [
-            { freq: 587.33, offset: 0.00, dur: 0.22 },
-            { freq: 440.00, offset: 0.13, dur: 0.28 }
-          ];
+      const notes = isSuccess ? CHIME_SUCCESS_NOTES : CHIME_ERROR_NOTES;
 
-      sequence.forEach(item => {
+      notes.forEach(item => {
         const oscMain = sharedBeepCtx.createOscillator();
         const oscOver = sharedBeepCtx.createOscillator();
         const gainMain = sharedBeepCtx.createGain();
@@ -543,26 +548,27 @@
 
         oscMain.type = "sine";
         oscOver.type = "sine";
-        oscMain.frequency.setValueAtTime(item.freq, now + item.offset);
-        oscOver.frequency.setValueAtTime(item.freq * 2, now + item.offset);
+        oscMain.frequency.setValueAtTime(item.freq, now + item.start);
+        oscOver.frequency.setValueAtTime(item.freq * 2, now + item.start);
 
-        gainMain.gain.setValueAtTime(0.001, now + item.offset);
-        gainMain.gain.linearRampToValueAtTime(0.95, now + item.offset + 0.005);
-        gainMain.gain.exponentialRampToValueAtTime(0.001, now + item.offset + item.dur);
+        const peakGain = 0.28 * item.gain;
+        gainMain.gain.setValueAtTime(0.0001, now + item.start);
+        gainMain.gain.linearRampToValueAtTime(peakGain, now + item.start + 0.018);
+        gainMain.gain.exponentialRampToValueAtTime(0.0001, now + item.start + item.duration);
 
-        gainOver.gain.setValueAtTime(0.001, now + item.offset);
-        gainOver.gain.linearRampToValueAtTime(0.28, now + item.offset + 0.005);
-        gainOver.gain.exponentialRampToValueAtTime(0.001, now + item.offset + (item.dur * 0.6));
+        gainOver.gain.setValueAtTime(0.0001, now + item.start);
+        gainOver.gain.linearRampToValueAtTime(peakGain * 0.12, now + item.start + 0.015);
+        gainOver.gain.exponentialRampToValueAtTime(0.0001, now + item.start + 0.12);
 
         oscMain.connect(gainMain);
         oscOver.connect(gainOver);
         gainMain.connect(sharedBeepCtx.destination);
         gainOver.connect(sharedBeepCtx.destination);
 
-        oscMain.start(now + item.offset);
-        oscOver.start(now + item.offset);
-        oscMain.stop(now + item.offset + item.dur + 0.01);
-        oscOver.stop(now + item.offset + item.dur + 0.01);
+        oscMain.start(now + item.start);
+        oscOver.start(now + item.start);
+        oscMain.stop(now + item.start + item.duration + 0.02);
+        oscOver.stop(now + item.start + item.duration + 0.02);
       });
     }
 
@@ -575,7 +581,7 @@
         if (audioEl) {
           audioEl.pause();
           audioEl.currentTime = 0;
-          audioEl.volume = 1.0;
+          audioEl.volume = isSuccess ? 0.75 : 0.70;
           const playPromise = audioEl.play();
           if (playPromise && typeof playPromise.catch === "function") {
             playPromise.catch(() => playWebAudioChime(isSuccess));
@@ -712,7 +718,6 @@
       if (!code || isProcessingRequest) return;
 
       const now = Date.now();
-      // Jeda singkat 1.5 detik untuk mencegah pantulan frame beruntun
       if (code === lastScannedCode && (now - lastScannedTime) < 1500) {
         return;
       }
@@ -745,7 +750,6 @@
     function sendAttendanceToGas(code) {
       const modeLabel = scanMode === "IN" ? "MASUK" : "PULANG";
 
-      // 1. Cek aturan 1x Absen Masuk & 1x Absen Pulang per hari secara instan (< 1ms)
       if (hasAttendedToday(code, scanMode)) {
         isProcessingRequest = true;
         playBeep(false);
@@ -768,7 +772,6 @@
         return;
       }
 
-      // 2. OPTIMISTIC UI: Kunci harian & tampilkan notif BERHASIL secara INSTAN tanpa menunggu server GAS!
       const timeNow = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
       markAttendedToday(code, scanMode, timeNow);
 
@@ -782,7 +785,6 @@
       const logId = Date.now() + "_" + Math.random().toString(36).slice(2, 6);
       prependHistory(timeNow, `ID: ${code}`, `Absen ${modeLabel} • Mengirim...`, true, logId);
 
-      // Masukkan ke antrean pengiriman latar belakang (Background Sync)
       syncQueue.push({
         logId,
         code,
@@ -794,7 +796,6 @@
       updateSyncBadge();
       processSyncQueue();
 
-      // Buka kunci kamera dalam 850ms agar siswa berikutnya bisa langsung scan tanpa menunggu respons GAS!
       lastScannedCode = code;
       lastScannedTime = Date.now();
       setTimeout(() => {
@@ -827,14 +828,12 @@
             const nama = res.data ? `${res.data.nama} (${res.data.kelasJabatan})` : job.code;
             const fullMsg = res.message || `Absen ${job.modeLabel} tersimpan (${job.timeNow})`;
             updateHistoryItem(job.logId, nama, fullMsg, true);
-            // Perbarui kartu status bawah jika belum tertimpa scan baru
             const currentTitle = document.getElementById("resultTitle").textContent;
             if (currentTitle === `ID: ${job.code}`) {
               showResult("success", `TERSIMPAN • ${job.modeLabel}`, nama, fullMsg);
             }
           } else {
             const lowerMsg = String(res.message || "").toLowerCase();
-            // Jika ditolak karena bukan duplikat (misal QR tidak terdaftar), buka kembali kunci hariannya
             if (!lowerMsg.includes("sudah") && !lowerMsg.includes("telah")) {
               unmarkAttendedToday(job.code, job.mode);
             }
@@ -843,7 +842,6 @@
             showResult("error", "DITOLAK SERVER", `Kode: ${job.code}`, res.message || "Kartu tidak terdaftar di database.");
           }
         } catch (err) {
-          // Jika gagal jaringan, buka kunci harian agar bisa dicoba ulang dan tandai gagal di riwayat
           unmarkAttendedToday(job.code, job.mode);
           updateHistoryItem(job.logId, `Gagal Koneksi: ${job.code}`, "Gagal terhubung ke Spreadsheet", false);
         }
@@ -968,7 +966,6 @@
         livePollTimer = setTimeout(runLoop, 2500);
       };
 
-      // Jalankan langsung saat halaman dibuka
       runLoop();
     }
 
@@ -1007,7 +1004,6 @@
         try {
           res = JSON.parse(rawText);
         } catch (parseErr) {
-          // Jika server mengembalikan HTML (artinya doGet di GAS belum di-deploy versi baru dengan action=liveFeed)
           if (updEl) updEl.textContent = "Perlu Deploy Ulang GAS";
           if (dot) dot.className = "w-2 h-2 rounded-full bg-rose-500";
           return;
@@ -1036,7 +1032,6 @@
     }
 
     function syncLocalLockWithSpreadsheet(serverRows) {
-      // Jika tidak ada antrean yang sedang dikirim ke server, jadikan data Spreadsheet sebagai acuan utama (Single Source of Truth)
       if (syncQueue.length > 0) return;
 
       const freshRecords = {};
@@ -1062,11 +1057,8 @@
     }
 
     function mergeSpreadsheetLiveFeed(serverRows) {
-      // 1. Sinkronkan ulang kunci harian lokal agar 100% cocok dengan isi Google Sheet saat ini
-      // (Jika baris di Google Sheet dihapus / Clear Time Log, kunci lokal otomatis ikut terhapus!)
       syncLocalLockWithSpreadsheet(serverRows);
 
-      // 2. Bangun ulang daftar log dari Spreadsheet agar baris yang sudah dihapus di Sheet juga hilang dari Live Feed
       const serverKeys = new Set();
       const updatedServerLogs = [];
 
@@ -1118,11 +1110,9 @@
         }
       });
 
-      // Pertahankan hanya log optimistic yang masih dalam antrean syncQueue, sisanya gunakan data bersih dari Spreadsheet
       const pendingOptimistic = sessionLogs.filter(item => item.isOptimistic && syncQueue.length > 0);
       sessionLogs = [...pendingOptimistic, ...updatedServerLogs].slice(0, 50);
 
-      // Bersihkan knownRowKeys dari data yang sudah dihapus di Spreadsheet
       knownRowKeys.forEach(k => {
         if (!serverKeys.has(k)) knownRowKeys.delete(k);
       });
@@ -1161,7 +1151,6 @@
         `;
       }).join("");
 
-      // Reset flag isNew setelah dirender agar animasi hanya berjalan sekali saat item baru masuk
       sessionLogs.forEach(item => { item.isNew = false; });
     }
 
@@ -1192,7 +1181,6 @@
         target.statusLabel = ok ? (target.mode === "OUT" ? "PULANG" : "MASUK") : "Gagal";
         renderHistoryList();
       }
-      // Segera tarik data terbaru dari sheet agar sinkron penuh dengan perangkat lain
       if (ok) {
         setTimeout(() => fetchLiveAttendanceFeed(false), 600);
       }
