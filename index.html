@@ -6,7 +6,11 @@
   <meta http-equiv="Permissions-Policy" content="camera=(self 'https://script.google.com' 'https://script.googleusercontent.com'), microphone=(), autoplay=(self 'https://script.google.com' 'https://script.googleusercontent.com')" />
   <title>Scanner Absensi Live - SMP Pembangunan</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
     html, body {
       width: 100%;
       height: 100%;
@@ -39,7 +43,10 @@
       text-align: center;
       transition: opacity 0.3s ease;
     }
-    #statusOverlay.hidden { opacity: 0; pointer-events: none; }
+    #statusOverlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
     .spinner {
       width: 42px;
       height: 42px;
@@ -48,7 +55,9 @@
       border-radius: 50%;
       animation: spin 0.85s linear infinite;
     }
-    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
     .btn-reload {
       margin-top: 8px;
       padding: 10px 18px;
@@ -60,10 +69,14 @@
       font-size: 13px;
       cursor: pointer;
     }
+    .btn-reload:hover {
+      background: #1e293b;
+    }
   </style>
 </head>
 <body>
 
+  <!-- Overlay Loading Awal -->
   <div id="statusOverlay">
     <div class="spinner"></div>
     <div style="font-weight: 800; font-size: 15px;">Menyiapkan Scanner Absensi...</div>
@@ -73,6 +86,7 @@
     <button type="button" class="btn-reload" onclick="reloadScannerFrame()">Muat Ulang Halaman</button>
   </div>
 
+  <!-- Iframe Scanner Penuh -->
   <iframe
     id="appFrame"
     title="Scanner Absensi Live SMP Pembangunan"
@@ -83,12 +97,18 @@
   </iframe>
 
   <script>
-    const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbytFH-lXi2e5tZVqlTl5YkRcT124hrEaRriDhYYr9tFUaHlMD5WH4ZsRCcj4vkSR1eu/exec";
-    // Ganti ke "./scanner.html" jika file scanner.html diunggah satu folder di Vercel/GitHub
+    // 1. GANTI DENGAN URL WEB APP GOOGLE APPS SCRIPT (/exec) ANDA
+    const GAS_WEBAPP_URL = "https://script.google.com/macros/s/PASTE_ID_DEPLOYMENT_ANDA_DI_SINI/exec";
+
+    // 2. URL HALAMAN SCANNER:
+    //    - Jika file scanner.html ditaruh satu folder di Vercel/GitHub, isi: "./scanner.html"
+    //    - Jika halaman scanner disajikan langsung dari GAS doGet(e), biarkan sama dengan GAS_WEBAPP_URL
     const SCANNER_PAGE_URL = GAS_WEBAPP_URL;
 
     const frame = document.getElementById("appFrame");
     const overlay = document.getElementById("statusOverlay");
+
+    // Saluran sinkronisasi instan antar-tab / antar-window
     const liveSyncChannel = ("BroadcastChannel" in window)
       ? new BroadcastChannel("smp_pembangunan_live_attendance")
       : null;
@@ -114,11 +134,25 @@
       } catch (e) {}
     }
 
+    function loadScannerFrame() {
+      if (!GAS_WEBAPP_URL || GAS_WEBAPP_URL.includes("PASTE_ID_DEPLOYMENT")) {
+        overlay.innerHTML = `
+          <div style="font-weight:800; color:#fbbf24; font-size:15px;">URL GAS Belum Diisi</div>
+          <div style="font-size:12px; color:#cbd5e1; max-width:340px; line-height:1.6;">
+            Buka file HTML wrapper ini dan ganti <code>PASTE_ID_DEPLOYMENT_ANDA_DI_SINI</code> dengan link Web App <code>/exec</code> Anda.
+          </div>
+        `;
+        return;
+      }
+      frame.src = buildTargetUrl(false);
+    }
+
     function reloadScannerFrame() {
       overlay.classList.remove("hidden");
       frame.src = buildTargetUrl(true);
     }
 
+    // Saat iframe selesai dimuat, suntikkan URL GAS & arahkan fokus scanner
     frame.addEventListener("load", function () {
       setTimeout(function () {
         overlay.classList.add("hidden");
@@ -128,9 +162,12 @@
       }, 300);
     });
 
+    // Jembatan komunikasi antara iframe scanner, wrapper, dan portal admin
     window.addEventListener("message", function (event) {
       if (!event || !event.data || typeof event.data !== "object") return;
+
       if (event.data.type === "ATTENDANCE_UPDATED") {
+        // Teruskan sinyal pembaruan ke tab lain (misalnya portal Admin yang terbuka)
         if (liveSyncChannel) {
           try {
             liveSyncChannel.postMessage({ type: "ATTENDANCE_UPDATED", ts: Date.now() });
@@ -148,12 +185,15 @@
       };
     }
 
+    // Jaga fokus tetap di dalam iframe agar scanner USB / Wireless selalu terbaca
     window.addEventListener("focus", function () {
       focusScannerFrame();
       sendMessageToFrame({ type: "REFRESH_LIVE_FEED" });
     });
 
-    document.addEventListener("click", focusScannerFrame);
+    document.addEventListener("click", function () {
+      focusScannerFrame();
+    });
 
     document.addEventListener("visibilitychange", function () {
       if (!document.hidden) {
@@ -161,7 +201,9 @@
         sendMessageToFrame({ type: "REFRESH_LIVE_FEED" });
       }
     });
-    frame.src = buildTargetUrl(false);
+
+    // Jalankan saat halaman pertama kali dibuka
+    loadScannerFrame();
   </script>
 </body>
 </html>
