@@ -78,7 +78,7 @@
       <div class="lg:col-span-5 bg-slate-900/90 border border-slate-800 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-[11px]">
         <div class="flex items-center gap-1.5 text-slate-300 truncate">
           <i class="fa-regular fa-clock text-emerald-400"></i>
-          <span id="scheduleInfoText">Jadwal: Masuk 07:00 • Pulang 14:00</span>
+          <span id="scheduleInfoText">Buka Masuk 05:00 • Pulang 09:00</span>
         </div>
         <button type="button" id="btnAutoModeToggle" onclick="toggleAutoMode()" class="shrink-0 px-2.5 py-1 rounded-full font-extrabold text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition">
           <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>AUTO JADWAL: ON
@@ -316,13 +316,11 @@
         const activeTag = activeEl ? activeEl.tagName.toLowerCase() : "";
         const isTypingInManual = activeEl && activeEl.id === "manualCodeInput";
 
-        // Jika fokus berada di input/select lain selain manualCodeInput, jangan ganggu pengetikan normal
         if (!isTypingInManual && (activeTag === "input" || activeTag === "textarea" || activeTag === "select")) {
           return;
         }
 
         const now = Date.now();
-        // Jika jeda antar karakter > 140ms dan buffer sudah ada isinya, anggap paket sebelumnya selesai
         if (hwScanBuffer.length > 0 && (now - hwLastKeyTime) > 140) {
           flushHardwareScannerBuffer("Scanner USB/Wireless");
         }
@@ -354,7 +352,6 @@
           hwLastKeyTime = now;
 
           if (hwFlushTimer) clearTimeout(hwFlushTimer);
-          // Auto-flush jika scanner tidak mengirim Enter di akhir kode (jeda > 110ms)
           hwFlushTimer = setTimeout(function() {
             if (!isTypingInManual && hwScanBuffer.trim().length >= 4) {
               flushHardwareScannerBuffer("Scanner Wireless (Auto)");
@@ -494,6 +491,7 @@
       const pulangBase = timeToMinutes(todayScheduleConfig.jamPulang || "14:00");
 
       const bukaMasukMinutes = Math.max(0, masukBase - 120);
+      // Buka absen pulang mulai jam 09:00 (5 jam sebelum jam pulang 14:00)
       const bukaPulangMinutes = Math.max(bukaMasukMinutes + 60, pulangBase - 300);
 
       const infoEl = document.getElementById("scheduleInfoText");
@@ -908,7 +906,6 @@
       const logId = Date.now() + "_" + Math.random().toString(36).slice(2, 6);
       prependHistory(timeNow, `ID: ${cleanCode}`, `Absen ${modeLabel} • ${sourceLabel} • Mengirim...`, true, logId);
 
-      // Antrean FIFO agar 1–5 scanner yang memindai berurutan/bersamaan tetap diproses rapi satu per satu
       syncQueue.push({
         logId,
         code: cleanCode,
@@ -1155,6 +1152,24 @@
       }
     }
 
+    function extractJamMasuk_(row) {
+      const raw = row.jamMasuk ?? row.jam_masuk ?? row.masuk ?? row.jamIn ?? "";
+      const val = String(raw).trim();
+      if (!val || val === "-" || val.toLowerCase() === "null" || val.toLowerCase() === "undefined") {
+        return "";
+      }
+      return val;
+    }
+
+    function extractJamPulang_(row) {
+      const raw = row.jamPulang ?? row.jam_pulang ?? row.pulang ?? row.jamOut ?? "";
+      const val = String(raw).trim();
+      if (!val || val === "-" || val.toLowerCase() === "null" || val.toLowerCase() === "undefined") {
+        return "";
+      }
+      return val;
+    }
+
     function syncLocalLockWithSpreadsheet(serverRows) {
       if (syncQueue.length > 0) return;
 
@@ -1162,14 +1177,14 @@
       serverRows.forEach(row => {
         const idUser = String(row.idUser || row.nisNip || row.kode || "").trim().toUpperCase();
         if (!idUser) return;
-        const jamMasuk = String(row.jamMasuk || "").trim();
-        const jamPulang = String(row.jamPulang || "").trim();
+        const jamMasuk = extractJamMasuk_(row);
+        const jamPulang = extractJamPulang_(row);
 
-        if (jamMasuk && jamMasuk !== "-") {
+        if (jamMasuk) {
           if (!freshRecords[idUser]) freshRecords[idUser] = {};
           freshRecords[idUser]["IN"] = jamMasuk;
         }
-        if (jamPulang && jamPulang !== "-") {
+        if (jamPulang) {
           if (!freshRecords[idUser]) freshRecords[idUser] = {};
           freshRecords[idUser]["OUT"] = jamPulang;
         }
@@ -1190,31 +1205,13 @@
         const idUser = String(row.idUser || row.nisNip || row.kode || "").trim();
         const nama = String(row.nama || idUser || "Tanpa Nama").trim();
         const kelasJabatan = String(row.kelasJabatan || row.kelas || "").trim();
-        const jamMasuk = String(row.jamMasuk || "").trim();
-        const jamPulang = String(row.jamPulang || "").trim();
+        const jamMasuk = extractJamMasuk_(row);
+        const jamPulang = extractJamPulang_(row);
         const status = String(row.status || "Hadir").trim();
         const metode = String(row.metode || "").trim();
+        const displayName = kelasJabatan ? `${nama} (${kelasJabatan})` : nama;
 
-        if (jamMasuk && jamMasuk !== "-") {
-          const keyIn = `${idUser}_IN_${jamMasuk}`;
-          serverKeys.add(keyIn);
-          const isBrandNew = !knownRowKeys.has(keyIn);
-          if (isBrandNew) knownRowKeys.add(keyIn);
-
-          updatedServerLogs.unshift({
-            id: keyIn,
-            rawCode: idUser,
-            mode: "IN",
-            time: jamMasuk,
-            title: kelasJabatan ? `${nama} (${kelasJabatan})` : nama,
-            detail: `Masuk • ${status}${metode ? ' • ' + metode : ''}`,
-            ok: true,
-            statusLabel: "MASUK",
-            isNew: isBrandNew
-          });
-        }
-
-        if (jamPulang && jamPulang !== "-") {
+        if (jamPulang) {
           const keyOut = `${idUser}_OUT_${jamPulang}`;
           serverKeys.add(keyOut);
           const isBrandNew = !knownRowKeys.has(keyOut);
@@ -1225,10 +1222,29 @@
             rawCode: idUser,
             mode: "OUT",
             time: jamPulang,
-            title: kelasJabatan ? `${nama} (${kelasJabatan})` : nama,
-            detail: `Pulang • Tercatat${metode ? ' • ' + metode : ''}`,
+            title: displayName,
+            detail: `Pulang • Tercatat${metode ? " • " + metode : ""}`,
             ok: true,
             statusLabel: "PULANG",
+            isNew: isBrandNew
+          });
+        }
+
+        if (jamMasuk) {
+          const keyIn = `${idUser}_IN_${jamMasuk}`;
+          serverKeys.add(keyIn);
+          const isBrandNew = !knownRowKeys.has(keyIn);
+          if (isBrandNew) knownRowKeys.add(keyIn);
+
+          updatedServerLogs.unshift({
+            id: keyIn,
+            rawCode: idUser,
+            mode: "IN",
+            time: jamMasuk,
+            title: displayName,
+            detail: `Masuk • ${status}${metode ? " • " + metode : ""}`,
+            ok: true,
+            statusLabel: "MASUK",
             isNew: isBrandNew
           });
         }
