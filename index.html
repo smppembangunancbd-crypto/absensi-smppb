@@ -899,16 +899,15 @@
       markAttendedToday(cleanCode, scanMode, timeNow);
       playBeep(true);
 
-      const instantMsg = `Absen ${modeLabel} tercatat (${timeNow}) • Antrean kirim ke Spreadsheet...`;
+      const instantMsg = `Absen ${modeLabel} tercatat (${timeNow}) • Menyimpan ke Spreadsheet...`;
       showResult("success", `TERCATAT • ${modeLabel}`, `ID: ${cleanCode}`, instantMsg);
-      if (syncQueue.length === 0) {
-        showSuccessModal(scanMode, `ID: ${cleanCode}`, `Absen ${modeLabel} Berhasil (${timeNow})`);
-      }
+      
+      // Selalu tampilkan notifikasi modal untuk setiap scan masuk/pulang (termasuk saat berurutan cepat)
+      showSuccessModal(scanMode, `ID: ${cleanCode}`, `Absen ${modeLabel} Berhasil (${timeNow})`);
 
       const logId = Date.now() + "_" + Math.random().toString(36).slice(2, 6);
       prependHistory(timeNow, `ID: ${cleanCode}`, `Absen ${modeLabel} • ${sourceLabel} • Mengirim...`, true, logId);
 
-      // Antrean FIFO agar 1–5 scanner yang memindai berurutan/bersamaan tetap diproses rapi satu per satu
       syncQueue.push({
         logId,
         code: cleanCode,
@@ -949,12 +948,18 @@
           const res = await response.json();
 
           if (res.success) {
-            const nama = res.data ? `${res.data.nama} (${res.data.kelasJabatan})` : job.code;
+            const namaLengkap = res.data ? `${res.data.nama} (${res.data.kelasJabatan})` : job.code;
             const fullMsg = res.message || `Absen ${job.modeLabel} tersimpan (${job.timeNow})`;
-            updateHistoryItem(job.logId, nama, fullMsg, true);
-            const currentTitle = document.getElementById("resultTitle").textContent;
-            if (currentTitle === `ID: ${job.code}`) {
-              showResult("success", `TERSIMPAN • ${job.modeLabel}`, nama, fullMsg);
+            
+            updateHistoryItem(job.logId, namaLengkap, fullMsg, true);
+            showResult("success", `TERSIMPAN • ${job.modeLabel}`, namaLengkap, fullMsg);
+
+            // Perbarui nama pada modal notifikasi jika masih terbuka atau tampilkan konfirmasi nama asli seperti Kiosk
+            const notifNameEl = document.getElementById("notifName");
+            const notifDetailEl = document.getElementById("notifDetail");
+            if (notifNameEl && notifNameEl.textContent === `ID: ${job.code}`) {
+              notifNameEl.textContent = namaLengkap;
+              if (notifDetailEl) notifDetailEl.textContent = fullMsg;
             }
           } else {
             const lowerMsg = String(res.message || "").toLowerCase();
@@ -962,12 +967,15 @@
               unmarkAttendedToday(job.code, job.mode);
             }
             playBeep(false);
-            updateHistoryItem(job.logId, `Gagal: ${job.code}`, res.message || "Kartu tidak terdaftar", false);
-            showResult("error", "DITOLAK SERVER", `Kode: ${job.code}`, res.message || "Kartu tidak terdaftar di database.");
+            const errMsg = res.message || "Kartu tidak terdaftar di database.";
+            updateHistoryItem(job.logId, `Gagal: ${job.code}`, errMsg, false);
+            showResult("error", "DITOLAK SERVER", `Kode: ${job.code}`, errMsg);
+            showErrorModal(job.code, errMsg);
           }
         } catch (err) {
           unmarkAttendedToday(job.code, job.mode);
           updateHistoryItem(job.logId, `Gagal Koneksi: ${job.code}`, "Gagal terhubung ke Spreadsheet", false);
+          showResult("error", "GANGGUAN KONEKSI", `Kode: ${job.code}`, "Gagal mengirim data ke Spreadsheet.");
         }
 
         syncQueue.shift();
@@ -975,6 +983,8 @@
       }
 
       isSyncWorkerRunning = false;
+      // Langsung segarkan Live Feed dari server setelah antrean selesai agar sinkron 100% dengan Kiosk
+      fetchLiveAttendanceFeed(false);
     }
 
     function showSuccessModal(mode, namaUser, detailText) {
@@ -1180,11 +1190,12 @@
       } catch (e) {}
     }
 
-    function mergeSpreadsheetLiveFeed(serverRows) {
+function mergeSpreadsheetLiveFeed(serverRows) {
       syncLocalLockWithSpreadsheet(serverRows);
 
       const serverKeys = new Set();
       const updatedServerLogs = [];
+      const isInitialLoad = knownRowKeys.size === 0;
 
       serverRows.forEach(row => {
         const idUser = String(row.idUser || row.nisNip || row.kode || "").trim();
@@ -1194,48 +1205,69 @@
         const jamPulang = String(row.jamPulang || "").trim();
         const status = String(row.status || "Hadir").trim();
         const metode = String(row.metode || "").trim();
+        const keterangan = String(row.keterangan || "").trim();
+        const titleDisplay = kelasJabatan ? `${nama} (${kelasJabatan})` : nama;
 
-        if (jamMasuk && jamMasuk !== "-") {
-          const keyIn = `${idUser}_IN_${jamMasuk}`;
+        // 1. Entri Absen Masuk (atau status Izin/Sakit/Dinas Luar tanpa jam masuk)
+        if ((jamMasuk && jamMasuk !== "-") || ["Izin", "Sakit", "Dinas Luar"].includes(status)) {
+          const waktuIn = (jamMasuk && jamMasuk !== "-") ? jamMasuk : status;
+          const keyIn = `${idUser}_IN_${waktuIn}_${status}`;
           serverKeys.add(keyIn);
           const isBrandNew = !knownRowKeys.has(keyIn);
           if (isBrandNew) knownRowKeys.add(keyIn);
 
-          updatedServerLogs.unshift({
+          const detailPartsIn = [`Masuk • ${status}`];
+          if (metode && metode !== "-") detailPartsIn.push(metode);
+          if (keterangan && keterangan !== "-" && (!jamPulang || jamPulang === "-")) {
+            detailPartsIn.push(keterangan);
+          }
+
+          updatedServerLogs.push({
             id: keyIn,
             rawCode: idUser,
             mode: "IN",
-            time: jamMasuk,
-            title: kelasJabatan ? `${nama} (${kelasJabatan})` : nama,
-            detail: `Masuk • ${status}${metode ? ' • ' + metode : ''}`,
+            sortTime: (jamMasuk && jamMasuk !== "-") ? jamMasuk : "00:00",
+            time: waktuIn,
+            title: titleDisplay,
+            detail: detailPartsIn.join(" • "),
             ok: true,
-            statusLabel: "MASUK",
-            isNew: isBrandNew
+            statusLabel: ["Izin", "Sakit", "Dinas Luar"].includes(status) ? status.toUpperCase() : "MASUK",
+            isNew: isBrandNew && !isInitialLoad
           });
         }
 
+        // 2. Entri Absen Pulang (termasuk Pulang Serentak / Darurat Massal)
         if (jamPulang && jamPulang !== "-") {
           const keyOut = `${idUser}_OUT_${jamPulang}`;
           serverKeys.add(keyOut);
           const isBrandNew = !knownRowKeys.has(keyOut);
           if (isBrandNew) knownRowKeys.add(keyOut);
 
-          updatedServerLogs.unshift({
+          const isDarurat = metode.toLowerCase().includes("darurat") || metode.toLowerCase().includes("massal");
+          const detailPartsOut = [isDarurat ? "Pulang Serentak" : "Pulang • Tercatat"];
+          if (metode && metode !== "-") detailPartsOut.push(metode);
+          if (keterangan && keterangan !== "-") detailPartsOut.push(keterangan);
+
+          updatedServerLogs.push({
             id: keyOut,
             rawCode: idUser,
             mode: "OUT",
+            sortTime: jamPulang,
             time: jamPulang,
-            title: kelasJabatan ? `${nama} (${kelasJabatan})` : nama,
-            detail: `Pulang • Tercatat${metode ? ' • ' + metode : ''}`,
+            title: titleDisplay,
+            detail: detailPartsOut.join(" • "),
             ok: true,
-            statusLabel: "PULANG",
-            isNew: isBrandNew
+            statusLabel: isDarurat ? "PULANG MASSAL" : "PULANG",
+            isNew: isBrandNew && !isInitialLoad
           });
         }
       });
 
+      // Urutkan berdasarkan jam terbaru di paling atas agar log pulang serentak langsung muncul di baris atas
+      updatedServerLogs.sort((a, b) => String(b.sortTime).localeCompare(String(a.sortTime)));
+
       const pendingOptimistic = sessionLogs.filter(item => item.isOptimistic && syncQueue.length > 0);
-      sessionLogs = [...pendingOptimistic, ...updatedServerLogs].slice(0, 50);
+      sessionLogs = [...pendingOptimistic, ...updatedServerLogs].slice(0, 60);
 
       knownRowKeys.forEach(k => {
         if (!serverKeys.has(k)) knownRowKeys.delete(k);
