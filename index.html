@@ -232,8 +232,13 @@
   </div>
 
   <script>
+    // TEMPELKAN URL /exec ANDA DI SINI AGAR PERMANEN DI DALAM IFRAME
+    const DEFAULT_GAS_URL = "https://script.google.com/macros/s/PASTE_ID_DEPLOYMENT_ANDA_DI_SINI/exec";
+
     const GAS_URL_KEY = "smp_pembangunan_gas_webapp_url";
     const DAILY_LOCK_PREFIX = "smp_pembangunan_absen_harian_";
+    let memoryGasUrl = "";
+    let memoryDailyRecords = {};
     let scanMode = "IN";
     let isAutoScheduleMode = true;
     let todayScheduleConfig = {
@@ -256,20 +261,93 @@
     let notifTimeout = null;
     let syncQueue = [];
     let isSyncWorkerRunning = false;
-    let liveFeedRows = [];
     let knownRowKeys = new Set();
     let livePollTimer = null;
     let isFetchingLiveFeed = false;
 
-    // Peta waktu scan terakhir per kombinasi "KODE_MODE" untuk mencegah double-submit
+    // Anti double-submit
     const recentScanLocks = new Map();
     const SAME_CODE_COOLDOWN_MS = 8000;
     let inFlightSyncKey = "";
 
-    // Buffer khusus input scanner USB / Wireless (mendukung sampai 5 alat berurutan/antrean)
+    // Buffer scanner USB / Wireless
     let hwScanBuffer = "";
     let hwLastKeyTime = 0;
     let hwFlushTimer = null;
+
+    function safeStorageGet(key) {
+      try {
+        return localStorage.getItem(key);
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function safeStorageSet(key, val) {
+      try {
+        localStorage.setItem(key, val);
+      } catch (e) {}
+    }
+
+    function safeStorageRemove(key) {
+      try {
+        localStorage.removeItem(key);
+      } catch (e) {}
+    }
+
+    function initGasUrlFromSources() {
+      // 1. Cek query string ?gas=... (jika dikirim dari wrapper iframe)
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const qGas = (params.get("gas") || "").trim();
+        if (qGas.startsWith("http")) {
+          memoryGasUrl = qGas;
+          safeStorageSet(GAS_URL_KEY, qGas);
+          return;
+        }
+      } catch (e) {}
+
+      // 2. Cek localStorage
+      const saved = (safeStorageGet(GAS_URL_KEY) || "").trim();
+      if (saved.startsWith("http")) {
+        memoryGasUrl = saved;
+        return;
+      }
+
+      // 3. Fallback ke konstanta DEFAULT_GAS_URL
+      if (DEFAULT_GAS_URL.startsWith("http") && !DEFAULT_GAS_URL.includes("PASTE_ID_DEPLOYMENT")) {
+        memoryGasUrl = DEFAULT_GAS_URL.trim();
+        safeStorageSet(GAS_URL_KEY, memoryGasUrl);
+      }
+    }
+
+    // Terima konfigurasi URL dari parent iframe jika dikirim via postMessage
+    window.addEventListener("message", function(event) {
+      if (event && event.data && typeof event.data === "object" && event.data.type === "SET_GAS_URL") {
+        const incoming = String(event.data.url || "").trim();
+        if (incoming.startsWith("http")) {
+          memoryGasUrl = incoming;
+          safeStorageSet(GAS_URL_KEY, incoming);
+          const inp = document.getElementById("gasUrlInput");
+          if (inp) inp.value = incoming;
+          updateUrlAlertVisibility();
+          fetchLiveAttendanceFeed(true);
+        }
+      }
+    });
+
+    function getGasUrl() {
+      if (memoryGasUrl && memoryGasUrl.startsWith("http")) return memoryGasUrl;
+      const saved = (safeStorageGet(GAS_URL_KEY) || "").trim();
+      if (saved.startsWith("http")) {
+        memoryGasUrl = saved;
+        return saved;
+      }
+      if (DEFAULT_GAS_URL.startsWith("http") && !DEFAULT_GAS_URL.includes("PASTE_ID_DEPLOYMENT")) {
+        return DEFAULT_GAS_URL.trim();
+      }
+      return "";
+    }
 
     function makeScanKey(code, mode) {
       return `${String(code || "").trim().toUpperCase()}_${String(mode || "").trim().toUpperCase()}`;
@@ -393,18 +471,18 @@
     }
 
     function getDailyAttendanceRecord() {
+      const todayKey = getTodayDateKey();
       try {
-        const todayKey = getTodayDateKey();
         for (let i = localStorage.length - 1; i >= 0; i--) {
           const k = localStorage.key(i);
           if (k && k.startsWith(DAILY_LOCK_PREFIX) && k !== todayKey) {
             localStorage.removeItem(k);
           }
         }
-        return JSON.parse(localStorage.getItem(todayKey) || "{}");
-      } catch (e) {
-        return {};
-      }
+        const parsed = JSON.parse(localStorage.getItem(todayKey) || "{}");
+        memoryDailyRecords = Object.assign({}, memoryDailyRecords, parsed);
+      } catch (e) {}
+      return memoryDailyRecords;
     }
 
     function hasAttendedToday(code, mode) {
@@ -418,9 +496,8 @@
       const records = getDailyAttendanceRecord();
       if (!records[normalizedCode]) records[normalizedCode] = {};
       records[normalizedCode][mode] = infoText || new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
-      try {
-        localStorage.setItem(getTodayDateKey(), JSON.stringify(records));
-      } catch (e) {}
+      memoryDailyRecords = records;
+      safeStorageSet(getTodayDateKey(), JSON.stringify(records));
     }
 
     function unmarkAttendedToday(code, mode) {
@@ -428,9 +505,8 @@
       const records = getDailyAttendanceRecord();
       if (records[normalizedCode] && records[normalizedCode][mode]) {
         delete records[normalizedCode][mode];
-        try {
-          localStorage.setItem(getTodayDateKey(), JSON.stringify(records));
-        } catch (e) {}
+        memoryDailyRecords = records;
+        safeStorageSet(getTodayDateKey(), JSON.stringify(records));
       }
     }
 
@@ -441,8 +517,8 @@
     }
 
     document.addEventListener("DOMContentLoaded", async () => {
-      const savedUrl = localStorage.getItem(GAS_URL_KEY) || "";
-      document.getElementById("gasUrlInput").value = savedUrl;
+      initGasUrlFromSources();
+      document.getElementById("gasUrlInput").value = getGasUrl();
       updateUrlAlertVisibility();
       setupHardwareScannerListener();
       evaluateAutoScanMode();
@@ -451,10 +527,6 @@
       await populateCameras();
       startCamera();
     });
-
-    function getGasUrl() {
-      return (localStorage.getItem(GAS_URL_KEY) || "").trim();
-    }
 
     function updateUrlAlertVisibility() {
       const hasUrl = getGasUrl().startsWith("http");
@@ -469,7 +541,8 @@
 
     function saveGasUrl() {
       const val = document.getElementById("gasUrlInput").value.trim();
-      localStorage.setItem(GAS_URL_KEY, val);
+      memoryGasUrl = val;
+      safeStorageSet(GAS_URL_KEY, val);
       updateUrlAlertVisibility();
       toggleConfigModal();
       fetchLiveAttendanceFeed(true);
@@ -566,15 +639,15 @@
 
     // ==================== AUDIO ENGINE: HARPA & MARIMBA LEMBUT (Cmaj9) ====================
     const CHIME_SUCCESS_NOTES = [
-      { freq: 329.63, start: 0.000, duration: 0.55, decay: 6.5, gain: 0.85 }, // E4
-      { freq: 392.00, start: 0.075, duration: 0.55, decay: 6.2, gain: 0.85 }, // G4
-      { freq: 493.88, start: 0.150, duration: 0.60, decay: 5.8, gain: 0.90 }, // B4
-      { freq: 587.33, start: 0.225, duration: 0.72, decay: 4.8, gain: 1.00 }  // D5
+      { freq: 329.63, start: 0.000, duration: 0.55, decay: 6.5, gain: 0.85 },
+      { freq: 392.00, start: 0.075, duration: 0.55, decay: 6.2, gain: 0.85 },
+      { freq: 493.88, start: 0.150, duration: 0.60, decay: 5.8, gain: 0.90 },
+      { freq: 587.33, start: 0.225, duration: 0.72, decay: 4.8, gain: 1.00 }
     ];
 
     const CHIME_ERROR_NOTES = [
-      { freq: 329.63, start: 0.000, duration: 0.36, decay: 8.5, gain: 0.85 }, // E4
-      { freq: 261.63, start: 0.140, duration: 0.46, decay: 7.2, gain: 0.90 }  // C4
+      { freq: 329.63, start: 0.000, duration: 0.36, decay: 8.5, gain: 0.85 },
+      { freq: 261.63, start: 0.140, duration: 0.46, decay: 7.2, gain: 0.90 }
     ];
 
     function createElegantChimeWavUrl(notes) {
@@ -719,7 +792,6 @@
       if (!soundEnabled) return;
       try {
         unlockScannerAudio();
-
         const audioEl = isSuccess ? chimeSuccessAudio : chimeErrorAudio;
         if (audioEl) {
           audioEl.pause();
@@ -860,7 +932,6 @@
       const code = String(rawCode || "").trim();
       if (!code) return;
 
-      // Abaikan diam-diam jika kode & mode yang sama baru saja terbaca (< 8 detik)
       if (isScanLockedTemporarily(code, scanMode)) {
         return;
       }
@@ -898,14 +969,12 @@
       const modeLabel = scanMode === "IN" ? "MASUK" : "PULANG";
       const scanKey = makeScanKey(cleanCode, scanMode);
 
-      // 1. Jika baru saja diproses atau masih dalam antrean sync, abaikan tanpa memunculkan error
       if (isAlreadyQueuedOrInFlight(cleanCode, scanMode)) {
         return;
       }
 
       lockScanTemporarily(cleanCode, scanMode);
 
-      // 2. Cek apakah sudah tercatat di localStorage hari ini
       if (hasAttendedToday(cleanCode, scanMode)) {
         playBeep(false);
         const alreadyMsg = `Sudah melakukan Absen ${modeLabel} hari ini (maksimal 1x per hari).`;
@@ -943,10 +1012,15 @@
         modeLabel,
         sourceLabel,
         timeNow,
-        gasUrl
+        gasUrl,
+        retries: 0
       });
       updateSyncBadge();
       processSyncQueue();
+    }
+
+    function sleepMs(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
     }
 
     async function processSyncQueue() {
@@ -958,47 +1032,62 @@
         inFlightSyncKey = makeScanKey(job.code, job.mode);
         updateSyncBadge();
 
-        try {
-          const response = await fetch(job.gasUrl, {
-            method: "POST",
-            redirect: "follow",
-            cache: "no-store",
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify({
-              idUser: job.code,
-              mode: job.mode,
-              metode: job.sourceLabel || "Scanner USB/Wireless"
-            })
-          });
+        let completed = false;
+        const maxAttempts = 3;
 
-          const res = await response.json();
-          const serverMsg = String(res.message || "");
-          const isDuplicateOnServer = !res.success && /sudah|telah/i.test(serverMsg);
+        while (!completed && job.retries < maxAttempts) {
+          try {
+            const response = await fetch(job.gasUrl, {
+              method: "POST",
+              redirect: "follow",
+              cache: "no-store",
+              credentials: "omit",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify({
+                idUser: job.code,
+                mode: job.mode,
+                metode: job.sourceLabel || "Scanner USB/Wireless"
+              })
+            });
 
-          if (res.success || isDuplicateOnServer) {
-            const nama = res.data ? `${res.data.nama} (${res.data.kelasJabatan})` : job.code;
-            const fullMsg = res.success
-              ? (serverMsg || `Absen ${job.modeLabel} tersimpan (${job.timeNow})`)
-              : `Tercatat ${job.modeLabel} (${job.timeNow})`;
+            const rawText = await response.text();
+            const res = JSON.parse(rawText);
+            const serverMsg = String(res.message || "");
+            const isDuplicateOnServer = !res.success && /sudah|telah/i.test(serverMsg);
 
-            markAttendedToday(job.code, job.mode, job.timeNow);
-            updateHistoryItem(job.logId, nama, fullMsg, true);
+            if (res.success || isDuplicateOnServer) {
+              const nama = res.data ? `${res.data.nama} (${res.data.kelasJabatan})` : job.code;
+              const fullMsg = res.success
+                ? (serverMsg || `Absen ${job.modeLabel} tersimpan (${job.timeNow})`)
+                : `Tercatat ${job.modeLabel} (${job.timeNow})`;
 
-            const currentTitle = document.getElementById("resultTitle").textContent;
-            if (currentTitle === `ID: ${job.code}`) {
-              showResult("success", `TERSIMPAN • ${job.modeLabel}`, nama, fullMsg);
+              markAttendedToday(job.code, job.mode, job.timeNow);
+              updateHistoryItem(job.logId, nama, fullMsg, true);
+
+              const currentTitle = document.getElementById("resultTitle").textContent;
+              if (currentTitle === `ID: ${job.code}`) {
+                showResult("success", `TERSIMPAN • ${job.modeLabel}`, nama, fullMsg);
+              }
+            } else {
+              unmarkAttendedToday(job.code, job.mode);
+              recentScanLocks.delete(makeScanKey(job.code, job.mode));
+              playBeep(false);
+              updateHistoryItem(job.logId, `Gagal: ${job.code}`, serverMsg || "Kartu tidak terdaftar", false);
+              showResult("error", "DITOLAK SERVER", `Kode: ${job.code}`, serverMsg || "Kartu tidak terdaftar di database.");
             }
-          } else {
-            unmarkAttendedToday(job.code, job.mode);
-            recentScanLocks.delete(makeScanKey(job.code, job.mode));
-            playBeep(false);
-            updateHistoryItem(job.logId, `Gagal: ${job.code}`, serverMsg || "Kartu tidak terdaftar", false);
-            showResult("error", "DITOLAK SERVER", `Kode: ${job.code}`, serverMsg || "Kartu tidak terdaftar di database.");
+            completed = true;
+          } catch (err) {
+            job.retries += 1;
+            if (job.retries < maxAttempts) {
+              updateHistoryItem(job.logId, `ID: ${job.code}`, `Mengulang kirim (${job.retries}/${maxAttempts - 1})...`, true);
+              await sleepMs(1200 * job.retries);
+            } else {
+              unmarkAttendedToday(job.code, job.mode);
+              recentScanLocks.delete(makeScanKey(job.code, job.mode));
+              updateHistoryItem(job.logId, `Gagal Koneksi: ${job.code}`, "Gagal terhubung ke Spreadsheet", false);
+              completed = true;
+            }
           }
-        } catch (err) {
-          unmarkAttendedToday(job.code, job.mode);
-          recentScanLocks.delete(makeScanKey(job.code, job.mode));
-          updateHistoryItem(job.logId, `Gagal Koneksi: ${job.code}`, "Gagal terhubung ke Spreadsheet", false);
         }
 
         inFlightSyncKey = "";
@@ -1152,7 +1241,8 @@
         const response = await fetch(url, {
           method: "GET",
           redirect: "follow",
-          cache: "no-store"
+          cache: "no-store",
+          credentials: "omit"
         });
 
         const rawText = await response.text();
@@ -1225,9 +1315,8 @@
         }
       });
 
-      try {
-        localStorage.setItem(getTodayDateKey(), JSON.stringify(freshRecords));
-      } catch (e) {}
+      memoryDailyRecords = freshRecords;
+      safeStorageSet(getTodayDateKey(), JSON.stringify(freshRecords));
     }
 
     function mergeSpreadsheetLiveFeed(serverRows) {
