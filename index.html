@@ -295,7 +295,7 @@
     let notifTimeout = null;
     let syncQueue = [];
     let activeSyncWorkers = 0;
-    const MAX_PARALLEL_WORKERS = 3;
+    const MAX_PARALLEL_WORKERS = 5;
     let liveFeedRows = [];
     let knownRowKeys = new Set();
     let livePollTimer = null;
@@ -1360,7 +1360,7 @@
             activeSyncWorkers--;
             updateSyncBadge();
             if (syncQueue.length > 0) {
-              setTimeout(processSyncQueue, 150);
+              setTimeout(processSyncQueue, 30);
             } else if (activeSyncWorkers === 0) {
               fetchLiveAttendanceFeed(false);
             }
