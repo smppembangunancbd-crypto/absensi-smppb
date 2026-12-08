@@ -382,17 +382,42 @@
     }
 
     // ==================== TEXT-TO-SPEECH (SUARA LOKAL KONSISTEN ONLINE & OFFLINE) ====================
+    const PREFERRED_VOICE_KEY = "smp_pembangunan_tts_voice_uri_v1";
+
     function loadIndonesianVoice() {
       if (!("speechSynthesis" in window)) return;
       const voices = window.speechSynthesis.getVoices();
       if (!voices || voices.length === 0) return;
 
-      preferredIdVoice =
+      let savedUri = "";
+      try {
+        savedUri = localStorage.getItem(PREFERRED_VOICE_KEY) || "";
+      } catch (e) {}
+
+      // 1. Jika sudah ada suara tersimpan yang tersedia di daftar saat ini, pakai itu
+      if (savedUri) {
+        const matchedSaved = voices.find(v => v.voiceURI === savedUri);
+        if (matchedSaved) {
+          preferredIdVoice = matchedSaved;
+          return;
+        }
+      }
+
+      // 2. Pilih suara Bahasa Indonesia yang paling stabil (utamakan lokal / offline agar konsisten saat Wi-Fi mati)
+      const chosen =
         voices.find(v => /id[-_]ID/i.test(v.lang) && v.localService === true) ||
         voices.find(v => /^id/i.test(v.lang) && v.localService === true) ||
         voices.find(v => /id[-_]ID/i.test(v.lang)) ||
         voices.find(v => /^id/i.test(v.lang)) ||
         null;
+
+      preferredIdVoice = chosen;
+
+      if (chosen && chosen.voiceURI) {
+        try {
+          localStorage.setItem(PREFERRED_VOICE_KEY, chosen.voiceURI);
+        } catch (e) {}
+      }
     }
 
     if ("speechSynthesis" in window) {
@@ -433,9 +458,12 @@
       const utter = new SpeechSynthesisUtterance(phrase);
       utter.lang = "id-ID";
       if (!preferredIdVoice) loadIndonesianVoice();
-      if (preferredIdVoice) utter.voice = preferredIdVoice;
-      utter.rate = 1.12;
-      utter.pitch = 1.02;
+      if (preferredIdVoice) {
+        utter.voice = preferredIdVoice;
+      }
+      // Samakan kecepatan & nada agar karakter suara seragam
+      utter.rate = 1.05;
+      utter.pitch = 1.0;
       utter.volume = 1.0;
 
       const finishSpeech = () => {
