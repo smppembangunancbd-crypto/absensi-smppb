@@ -295,7 +295,7 @@
     let notifTimeout = null;
     let syncQueue = [];
     let activeSyncWorkers = 0;
-    const MAX_PARALLEL_WORKERS = 5;
+    const MAX_PARALLEL_WORKERS = 8;
     let liveFeedRows = [];
     let knownRowKeys = new Set();
     let livePollTimer = null;
@@ -1341,9 +1341,8 @@
 
     function processSyncQueue() {
       while (activeSyncWorkers < MAX_PARALLEL_WORKERS && syncQueue.length > 0) {
-        // Cari antrean yang NIS/NIP-nya tidak sedang diproses oleh worker lain
         const nextIdx = syncQueue.findIndex(item => !inFlightUserCodes.has(item.code.toUpperCase()));
-        if (nextIdx === -1) break; // Tunggu worker untuk NIS tersebut selesai dulu
+        if (nextIdx === -1) break;
 
         const job = syncQueue.splice(nextIdx, 1)[0];
         const userKey = job.code.toUpperCase();
@@ -1374,6 +1373,7 @@
               const fullMsg = res.message || `Absen ${job.modeLabel} tersimpan (${job.waktuScan})`;
               const serverSaysLate = String(fullMsg).toLowerCase().includes("terlambat");
 
+              // Langsung ubah status di Live Feed menjadi MASUK/PULANG tanpa memicu GET tambahan
               updateHistoryItem(job.logId, namaLengkap, fullMsg, true);
               showResult("success", serverSaysLate ? "TERSIMPAN • TERLAMBAT" : `TERSIMPAN • ${job.modeLabel}`, namaLengkap, fullMsg);
 
@@ -1404,7 +1404,6 @@
             }
           })
           .catch(() => {
-            // Tandai error jaringan & kembalikan ke antrean
             hadNetworkError = true;
             syncQueue.unshift(job);
           })
@@ -1413,9 +1412,9 @@
             activeSyncWorkers--;
             updateSyncBadge();
             if (syncQueue.length > 0) {
-              // Beri jeda 1500 ms jika Wi-Fi sempat putus, atau 40 ms jika normal
-              setTimeout(processSyncQueue, hadNetworkError ? 1500 : 40);
+              setTimeout(processSyncQueue, hadNetworkError ? 1500 : 15);
             } else if (activeSyncWorkers === 0) {
+              // Refresh dari Spreadsheet HANYA 1x setelah seluruh antrean benar-benar habis
               fetchLiveAttendanceFeed(false);
             }
           });
@@ -1771,11 +1770,9 @@
         target.title = newTitle;
         target.detail = newDetail;
         target.ok = ok;
+        target.isOptimistic = false;
         target.statusLabel = ok ? (target.mode === "OUT" ? "PULANG" : "MASUK") : "Gagal";
         renderHistoryList();
-      }
-      if (ok) {
-        setTimeout(() => fetchLiveAttendanceFeed(false), 600);
       }
     }
   </script>
