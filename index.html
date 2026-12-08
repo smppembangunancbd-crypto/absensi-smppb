@@ -270,6 +270,7 @@
     const DIRECTORY_CACHE_KEY = "smp_pembangunan_directory_v1";
     const OFFLINE_QUEUE_KEY = "smp_pembangunan_offline_queue_v1";
     let localDirectoryMap = {};
+    let isNetworkOffline = !navigator.onLine;
 
     let deviceMode = "USB";
     let scanMode = "IN";
@@ -327,6 +328,7 @@
     }
 
     window.addEventListener("online", () => {
+      isNetworkOffline = false;
       updateSyncBadge();
       if (syncQueue.length > 0) {
         processSyncQueue();
@@ -335,17 +337,20 @@
     });
 
     window.addEventListener("offline", () => {
+      isNetworkOffline = true;
       updateSyncBadge();
     });
 
-    // ==================== TEXT-TO-SPEECH (SUARA PANGGILAN NAMA INDONESIA) ====================
+    // ==================== TEXT-TO-SPEECH (SUARA LOKAL KONSISTEN ONLINE & OFFLINE) ====================
     function loadIndonesianVoice() {
       if (!("speechSynthesis" in window)) return;
       const voices = window.speechSynthesis.getVoices();
       if (!voices || voices.length === 0) return;
 
+      // Utamakan suara LOKAL perangkat agar suara saat online & offline sama dan tidak bergantung internet
       preferredIdVoice =
-        voices.find(v => /id[-_]ID/i.test(v.lang) && /gadis|damayanti|google|natural|online/i.test(v.name)) ||
+        voices.find(v => /id[-_]ID/i.test(v.lang) && v.localService === true) ||
+        voices.find(v => /^id/i.test(v.lang) && v.localService === true) ||
         voices.find(v => /id[-_]ID/i.test(v.lang)) ||
         voices.find(v => /^id/i.test(v.lang)) ||
         null;
@@ -366,6 +371,7 @@
 
     let ttsQueue = [];
     let isSpeakingTts = false;
+    let ttsWatchdogTimer = null;
 
     function speakIndonesian(text) {
       if (!ttsEnabled || !soundEnabled) return;
@@ -389,20 +395,33 @@
       utter.lang = "id-ID";
       if (!preferredIdVoice) loadIndonesianVoice();
       if (preferredIdVoice) utter.voice = preferredIdVoice;
-      utter.rate = 1.15;
+      utter.rate = 1.12;
       utter.pitch = 1.02;
       utter.volume = 1.0;
 
-      utter.onend = () => {
-        isSpeakingTts = false;
-        processTtsQueue();
-      };
-      utter.onerror = () => {
+      const finishSpeech = () => {
+        if (ttsWatchdogTimer) {
+          clearTimeout(ttsWatchdogTimer);
+          ttsWatchdogTimer = null;
+        }
         isSpeakingTts = false;
         processTtsQueue();
       };
 
-      window.speechSynthesis.speak(utter);
+      utter.onend = finishSpeech;
+      utter.onerror = finishSpeech;
+
+      // Pengaman jika audio engine diam saat mode offline
+      ttsWatchdogTimer = setTimeout(() => {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+        finishSpeech();
+      }, 3500);
+
+      try {
+        window.speechSynthesis.speak(utter);
+      } catch (e) {
+        finishSpeech();
+      }
     }
 
     function updateTtsButtonUI() {
@@ -429,6 +448,7 @@
       } else {
         ttsQueue = [];
         isSpeakingTts = false;
+        if (ttsWatchdogTimer) clearTimeout(ttsWatchdogTimer);
         if ("speechSynthesis" in window) {
           window.speechSynthesis.cancel();
         }
@@ -801,8 +821,8 @@
       const savedDeviceMode = localStorage.getItem(DEVICE_MODE_KEY) || "USB";
       await setDeviceMode(savedDeviceMode);
 
+      updateSyncBadge();
       if (syncQueue.length > 0) {
-        updateSyncBadge();
         processSyncQueue();
       }
     });
@@ -1268,12 +1288,14 @@
       const badge = document.getElementById("syncStatusBadge");
       if (!badge) return;
       const totalPending = syncQueue.length + activeSyncWorkers;
-      const isOffline = !navigator.onLine;
+      const offlineNow = isNetworkOffline || !navigator.onLine;
 
-      if (totalPending > 0) {
-        if (isOffline) {
+      if (totalPending > 0 || offlineNow) {
+        if (offlineNow) {
           badge.className = "text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40";
-          badge.textContent = `Offline • ${totalPending} tersimpan lokal`;
+          badge.textContent = totalPending > 0
+            ? `Offline • ${totalPending} tersimpan lokal`
+            : "Mode Offline • Siap Scan";
         } else {
           badge.className = "text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 animate-pulse";
           badge.textContent = `Sync ${totalPending} antrean...`;
@@ -1375,6 +1397,7 @@
 
     function processSyncQueue() {
       if (!navigator.onLine) {
+        isNetworkOffline = true;
         updateSyncBadge();
         return;
       }
@@ -1392,11 +1415,14 @@
         updateSyncBadge();
 
         let hadNetworkError = false;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 4000);
 
         fetch(job.gasUrl, {
           method: "POST",
           redirect: "follow",
           cache: "no-store",
+          signal: controller.signal,
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify({
             idUser: job.code,
@@ -1405,7 +1431,11 @@
             waktuOverride: job.waktuScan
           })
         })
-          .then(response => response.json())
+          .then(response => {
+            clearTimeout(timeoutId);
+            isNetworkOffline = false;
+            return response.json();
+          })
           .then(res => {
             if (res.success) {
               const namaAsli = res.data && res.data.nama ? res.data.nama : resolveUserDisplay(job.code).nama;
@@ -1443,7 +1473,9 @@
             }
           })
           .catch(() => {
+            clearTimeout(timeoutId);
             hadNetworkError = true;
+            isNetworkOffline = true;
             syncQueue.unshift(job);
             saveSyncQueueToStorage();
           })
@@ -1452,7 +1484,7 @@
             activeSyncWorkers--;
             updateSyncBadge();
             if (syncQueue.length > 0) {
-              setTimeout(processSyncQueue, hadNetworkError ? 1500 : 15);
+              setTimeout(processSyncQueue, hadNetworkError ? 3000 : 15);
             } else if (activeSyncWorkers === 0) {
               fetchLiveAttendanceFeed(false);
             }
@@ -1609,14 +1641,19 @@
       const dot = document.getElementById("liveDot");
       if (icon && isManual) icon.classList.add("fa-spin");
 
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 4000);
+
       try {
         const separator = gasUrl.includes("?") ? "&" : "?";
         const url = `${gasUrl}${separator}action=liveFeed&_=${Date.now()}`;
         const response = await fetch(url, {
           method: "GET",
           redirect: "follow",
-          cache: "no-store"
+          cache: "no-store",
+          signal: controller.signal
         });
+        clearTimeout(timeoutId);
 
         const rawText = await response.text();
         let res = null;
@@ -1629,6 +1666,8 @@
         }
 
         if (res && res.success && Array.isArray(res.data)) {
+          isNetworkOffline = false;
+          updateSyncBadge();
           if (Array.isArray(res.directory)) {
             saveDirectoryToCache(res.directory);
           }
@@ -1645,8 +1684,11 @@
           if (dot) dot.className = "w-2 h-2 rounded-full bg-amber-400";
         }
       } catch (e) {
-        if (updEl) updEl.textContent = "Gangguan koneksi";
-        if (dot) dot.className = "w-2 h-2 rounded-full bg-amber-400";
+        clearTimeout(timeoutId);
+        isNetworkOffline = true;
+        updateSyncBadge();
+        if (updEl) updEl.textContent = "Offline (Lokal Aktif)";
+        if (dot) dot.className = "w-2 h-2 rounded-full bg-rose-500";
       } finally {
         isFetchingLiveFeed = false;
         if (icon) icon.classList.remove("fa-spin");
@@ -1805,7 +1847,7 @@
         title,
         detail,
         ok,
-        statusLabel: "Menyimpan...",
+        statusLabel: isNetworkOffline ? "Antre Offline" : "Menyimpan...",
         isNew: true
       });
       if (sessionLogs.length > 50) sessionLogs.pop();
