@@ -268,6 +268,7 @@
     const TTS_ENABLED_KEY = "smp_pembangunan_tts_enabled_v1";
     const DAILY_LOCK_PREFIX = "smp_pembangunan_absen_harian_";
     const DIRECTORY_CACHE_KEY = "smp_pembangunan_directory_v1";
+    const OFFLINE_QUEUE_KEY = "smp_pembangunan_offline_queue_v1";
     let localDirectoryMap = {};
 
     let deviceMode = "USB";
@@ -306,6 +307,37 @@
     let hwLastKeyTime = 0;
     let hwFlushTimer = null;
 
+    // ==================== PENYIMPANAN ANTREAN OFFLINE ====================
+    function saveSyncQueueToStorage() {
+      try {
+        localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(syncQueue));
+      } catch (e) {}
+    }
+
+    function loadSyncQueueFromStorage() {
+      try {
+        const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            syncQueue = parsed;
+          }
+        }
+      } catch (e) {}
+    }
+
+    window.addEventListener("online", () => {
+      updateSyncBadge();
+      if (syncQueue.length > 0) {
+        processSyncQueue();
+      }
+      fetchLiveAttendanceFeed(false);
+    });
+
+    window.addEventListener("offline", () => {
+      updateSyncBadge();
+    });
+
     // ==================== TEXT-TO-SPEECH (SUARA PANGGILAN NAMA INDONESIA) ====================
     function loadIndonesianVoice() {
       if (!("speechSynthesis" in window)) return;
@@ -332,7 +364,6 @@
       return clean || "Peserta";
     }
 
-    // ===== TEMPEL / GANTI BAGIAN INI =====
     let ttsQueue = [];
     let isSpeakingTts = false;
 
@@ -342,7 +373,6 @@
       const phrase = String(text || "").trim();
       if (!phrase) return;
 
-      // Batasi antrean maksimal 3 panggilan agar tidak tertinggal jauh
       if (ttsQueue.length >= 3) {
         ttsQueue.shift();
       }
@@ -359,7 +389,7 @@
       utter.lang = "id-ID";
       if (!preferredIdVoice) loadIndonesianVoice();
       if (preferredIdVoice) utter.voice = preferredIdVoice;
-      utter.rate = 1.15; // Sedikit lebih cepat agar antrean 2 scanner lancar
+      utter.rate = 1.15;
       utter.pitch = 1.02;
       utter.volume = 1.0;
 
@@ -374,7 +404,6 @@
 
       window.speechSynthesis.speak(utter);
     }
-    // ===== BATAS BAGIAN YANG DIGANTI =====
 
     function updateTtsButtonUI() {
       const btn = document.getElementById("btnTtsToggle");
@@ -514,7 +543,6 @@
 
     let manualInputAutoTimer = null;
 
-    // Helper untuk mengecek apakah targetCode muncul berurutan di dalam string tercampur
     function extractSubsequence(sourceStr, targetCode) {
       let sIdx = 0;
       let tIdx = 0;
@@ -544,13 +572,11 @@
       const knownKeys = Object.keys(localDirectoryMap);
 
       if (knownKeys.length > 0) {
-        // 1. Cocok langsung 100% dengan 1 kartu
         if (localDirectoryMap[clean]) {
           submitScanEntry(clean, sourceLabel);
           return;
         }
 
-        // 2. Cek 2 kode valid menempel berurutan (KODE_A + KODE_B)
         for (let i = 0; i < knownKeys.length; i++) {
           const firstCode = knownKeys[i];
           if (firstCode.length >= 3 && clean.startsWith(firstCode)) {
@@ -563,7 +589,6 @@
           }
         }
 
-        // 3. Cek 2 kode yang karakternya saling menyisip (2 scanner menembak bersamaan persis)
         if (clean.length >= 6 && clean.length <= 32) {
           for (let i = 0; i < knownKeys.length; i++) {
             const candidateA = knownKeys[i];
@@ -578,7 +603,6 @@
           }
         }
 
-        // 4. Jika kode terpotong / tidak lengkap saat antrean padat -> beri peringatan jelas
         if (clean.length < 4 || clean.length > 15) {
           playBeep(false);
           showResult("error", "PINDAI ULANG KARTU", "Scan Tidak Lengkap / Bertumpuk", "Tempelkan ulang kartu ke scanner dengan tenang.");
@@ -587,7 +611,6 @@
         }
       }
 
-      // 5. Fallback ke server jika kode baru belum masuk cache lokal
       submitScanEntry(clean, sourceLabel);
     }
 
@@ -612,7 +635,6 @@
       const manualInput = document.getElementById("manualCodeInput");
 
       if (manualInput) {
-        // 1. Jika scanner mengirim Enter/Tab, langsung proses seketika (0 ms)
         manualInput.addEventListener("keydown", function(e) {
           if (e.key === "Enter" || e.key === "Tab") {
             if (manualInputAutoTimer) clearTimeout(manualInputAutoTimer);
@@ -627,7 +649,6 @@
           }
         });
 
-        // 2. Jika scanner TANPA Enter, proses otomatis 110 ms setelah scan selesai
         manualInput.addEventListener("input", function() {
           if (manualInputAutoTimer) clearTimeout(manualInputAutoTimer);
           const val = manualInput.value.trim();
@@ -763,6 +784,7 @@
 
     document.addEventListener("DOMContentLoaded", async () => {
       loadDirectoryFromCache();
+      loadSyncQueueFromStorage();
       const savedUrl = localStorage.getItem(GAS_URL_KEY) || "";
       document.getElementById("gasUrlInput").value = savedUrl;
 
@@ -778,6 +800,11 @@
 
       const savedDeviceMode = localStorage.getItem(DEVICE_MODE_KEY) || "USB";
       await setDeviceMode(savedDeviceMode);
+
+      if (syncQueue.length > 0) {
+        updateSyncBadge();
+        processSyncQueue();
+      }
     });
 
     function getGasUrl() {
@@ -1241,8 +1268,16 @@
       const badge = document.getElementById("syncStatusBadge");
       if (!badge) return;
       const totalPending = syncQueue.length + activeSyncWorkers;
+      const isOffline = !navigator.onLine;
+
       if (totalPending > 0) {
-        badge.textContent = `Sync ${totalPending} antrean...`;
+        if (isOffline) {
+          badge.className = "text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40";
+          badge.textContent = `Offline • ${totalPending} tersimpan lokal`;
+        } else {
+          badge.className = "text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 animate-pulse";
+          badge.textContent = `Sync ${totalPending} antrean...`;
+        }
         badge.classList.remove("hidden");
       } else {
         badge.classList.add("hidden");
@@ -1281,7 +1316,6 @@
       const mm = String(nowObj.getMinutes()).padStart(2, "0");
       const waktuScanAktual = `${hh}:${mm}`;
 
-      // Cek apakah scan masuk melewati jam masuk jadwal
       const scanMinutes = (nowObj.getHours() * 60) + nowObj.getMinutes();
       const jamMasukMinutes = timeToMinutes(todayScheduleConfig.jamMasuk || "07:00");
       const isLateLocal = (scanMode === "IN") && (scanMinutes > jamMasukMinutes);
@@ -1308,7 +1342,6 @@
           : `Tercatat ${modeLabel} pukul ${waktuScanAktual} WIB`
       );
 
-      // Panggilan suara singkat sesuai status
       if (scanMode === "OUT") {
         speakIndonesian(`${spokenName}, absen pulang berhasil.`);
       } else if (isLateLocal) {
@@ -1330,6 +1363,7 @@
         wasLateLocal: isLateLocal,
         gasUrl
       });
+      saveSyncQueueToStorage();
       updateSyncBadge();
       processSyncQueue();
 
@@ -1340,13 +1374,19 @@
     const inFlightUserCodes = new Set();
 
     function processSyncQueue() {
+      if (!navigator.onLine) {
+        updateSyncBadge();
+        return;
+      }
+
       while (activeSyncWorkers < MAX_PARALLEL_WORKERS && syncQueue.length > 0) {
         const nextIdx = syncQueue.findIndex(item => !inFlightUserCodes.has(item.code.toUpperCase()));
         if (nextIdx === -1) break;
 
         const job = syncQueue.splice(nextIdx, 1)[0];
-        const userKey = job.code.toUpperCase();
+        saveSyncQueueToStorage();
 
+        const userKey = job.code.toUpperCase();
         inFlightUserCodes.add(userKey);
         activeSyncWorkers++;
         updateSyncBadge();
@@ -1373,7 +1413,6 @@
               const fullMsg = res.message || `Absen ${job.modeLabel} tersimpan (${job.waktuScan})`;
               const serverSaysLate = String(fullMsg).toLowerCase().includes("terlambat");
 
-              // Langsung ubah status di Live Feed menjadi MASUK/PULANG tanpa memicu GET tambahan
               updateHistoryItem(job.logId, namaLengkap, fullMsg, true);
               showResult("success", serverSaysLate ? "TERSIMPAN • TERLAMBAT" : `TERSIMPAN • ${job.modeLabel}`, namaLengkap, fullMsg);
 
@@ -1406,6 +1445,7 @@
           .catch(() => {
             hadNetworkError = true;
             syncQueue.unshift(job);
+            saveSyncQueueToStorage();
           })
           .finally(() => {
             inFlightUserCodes.delete(userKey);
@@ -1414,13 +1454,12 @@
             if (syncQueue.length > 0) {
               setTimeout(processSyncQueue, hadNetworkError ? 1500 : 15);
             } else if (activeSyncWorkers === 0) {
-              // Refresh dari Spreadsheet HANYA 1x setelah seluruh antrean benar-benar habis
               fetchLiveAttendanceFeed(false);
             }
           });
       }
     }
-    
+
     function showSuccessModal(mode, namaUser, kelasJabatan, detailText) {
       const overlay = document.getElementById("notifOverlay");
       const card = document.getElementById("notifCard");
