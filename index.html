@@ -328,11 +328,7 @@
     }
 
     window.addEventListener("online", () => {
-      isNetworkOffline = false;
-      updateSyncBadge();
-      if (syncQueue.length > 0) {
-        processSyncQueue();
-      }
+      // Saat Wi-Fi tersambung, cek ping ke server dulu untuk memastikan ada akses internet
       fetchLiveAttendanceFeed(false);
     });
 
@@ -340,6 +336,28 @@
       isNetworkOffline = true;
       updateSyncBadge();
     });
+
+    function updateSyncBadge() {
+      const badge = document.getElementById("syncStatusBadge");
+      if (!badge) return;
+      const totalPending = syncQueue.length + activeSyncWorkers;
+      const offlineNow = isNetworkOffline || !navigator.onLine;
+
+      if (totalPending > 0 || offlineNow) {
+        if (offlineNow) {
+          badge.className = "text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40";
+          badge.textContent = totalPending > 0
+            ? `Offline (No Internet) • ${totalPending} lokal`
+            : "Offline (No Internet) • Siap Scan";
+        } else {
+          badge.className = "text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 animate-pulse";
+          badge.textContent = `Sync ${totalPending} antrean...`;
+        }
+        badge.classList.remove("hidden");
+      } else {
+        badge.classList.add("hidden");
+      }
+    }
 
     // ==================== TEXT-TO-SPEECH (SUARA LOKAL KONSISTEN ONLINE & OFFLINE) ====================
     function loadIndonesianVoice() {
@@ -822,7 +840,7 @@
       await setDeviceMode(savedDeviceMode);
 
       updateSyncBadge();
-      if (syncQueue.length > 0) {
+      if (syncQueue.length > 0 && !isNetworkOffline) {
         processSyncQueue();
       }
     });
@@ -1284,28 +1302,6 @@
       focusScannerInput();
     }
 
-    function updateSyncBadge() {
-      const badge = document.getElementById("syncStatusBadge");
-      if (!badge) return;
-      const totalPending = syncQueue.length + activeSyncWorkers;
-      const offlineNow = isNetworkOffline || !navigator.onLine;
-
-      if (totalPending > 0 || offlineNow) {
-        if (offlineNow) {
-          badge.className = "text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40";
-          badge.textContent = totalPending > 0
-            ? `Offline • ${totalPending} tersimpan lokal`
-            : "Mode Offline • Siap Scan";
-        } else {
-          badge.className = "text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 animate-pulse";
-          badge.textContent = `Sync ${totalPending} antrean...`;
-        }
-        badge.classList.remove("hidden");
-      } else {
-        badge.classList.add("hidden");
-      }
-    }
-
     function submitScanEntry(code, sourceLabel = "Scanner USB/Wireless") {
       const cleanCode = String(code || "").trim();
       if (!cleanCode) return;
@@ -1396,7 +1392,8 @@
     const inFlightUserCodes = new Set();
 
     function processSyncQueue() {
-      if (!navigator.onLine) {
+      // Jika sedang terdeteksi tidak ada internet, tahan pengiriman sampai ping berhasil
+      if (!navigator.onLine || isNetworkOffline) {
         isNetworkOffline = true;
         updateSyncBadge();
         return;
@@ -1416,7 +1413,7 @@
 
         let hadNetworkError = false;
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 4000);
+        const timeoutId = setTimeout(() => controller.abort(), 3500);
 
         fetch(job.gasUrl, {
           method: "POST",
@@ -1433,6 +1430,7 @@
         })
           .then(response => {
             clearTimeout(timeoutId);
+            if (!response.ok) throw new Error("HTTP " + response.status);
             isNetworkOffline = false;
             return response.json();
           })
@@ -1483,9 +1481,9 @@
             inFlightUserCodes.delete(userKey);
             activeSyncWorkers--;
             updateSyncBadge();
-            if (syncQueue.length > 0) {
-              setTimeout(processSyncQueue, hadNetworkError ? 3000 : 15);
-            } else if (activeSyncWorkers === 0) {
+            if (!isNetworkOffline && syncQueue.length > 0) {
+              setTimeout(processSyncQueue, 15);
+            } else if (!isNetworkOffline && activeSyncWorkers === 0) {
               fetchLiveAttendanceFeed(false);
             }
           });
@@ -1600,10 +1598,11 @@
       if (livePollTimer) clearTimeout(livePollTimer);
 
       const runLoop = async () => {
-        if (!document.hidden && syncQueue.length === 0 && activeSyncWorkers === 0) {
+        if (!document.hidden && activeSyncWorkers === 0) {
+          // Tetap lakukan ping ringan baik saat online maupun offline untuk mendeteksi internet kembali aktif
           await fetchLiveAttendanceFeed(false);
         }
-        livePollTimer = setTimeout(runLoop, 2500);
+        livePollTimer = setTimeout(runLoop, isNetworkOffline ? 4000 : 2500);
       };
 
       runLoop();
@@ -1642,7 +1641,7 @@
       if (icon && isManual) icon.classList.add("fa-spin");
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000);
+      const timeoutId = setTimeout(() => controller.abort(), 3500);
 
       try {
         const separator = gasUrl.includes("?") ? "&" : "?";
@@ -1654,6 +1653,8 @@
           signal: controller.signal
         });
         clearTimeout(timeoutId);
+
+        if (!response.ok) throw new Error("HTTP " + response.status);
 
         const rawText = await response.text();
         let res = null;
@@ -1668,6 +1669,9 @@
         if (res && res.success && Array.isArray(res.data)) {
           isNetworkOffline = false;
           updateSyncBadge();
+          if (syncQueue.length > 0) {
+            processSyncQueue();
+          }
           if (Array.isArray(res.directory)) {
             saveDirectoryToCache(res.directory);
           }
@@ -1687,7 +1691,7 @@
         clearTimeout(timeoutId);
         isNetworkOffline = true;
         updateSyncBadge();
-        if (updEl) updEl.textContent = "Offline (Lokal Aktif)";
+        if (updEl) updEl.textContent = "Offline (No Internet)";
         if (dot) dot.className = "w-2 h-2 rounded-full bg-rose-500";
       } finally {
         isFetchingLiveFeed = false;
