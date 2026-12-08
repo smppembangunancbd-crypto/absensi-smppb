@@ -270,6 +270,7 @@
     const DIRECTORY_CACHE_KEY = "smp_pembangunan_directory_v1";
     const OFFLINE_QUEUE_KEY = "smp_pembangunan_offline_queue_v1";
     let localDirectoryMap = {};
+    let consecutiveNetFails = 0;
 
     let deviceMode = "USB";
     let scanMode = "IN";
@@ -308,8 +309,18 @@
     let hwFlushTimer = null;
 
     // ==================== PENYIMPANAN ANTREAN OFFLINE ====================
-    function isWifiOffline() {
-      return !navigator.onLine;
+    function isConfirmedOffline() {
+      return !navigator.onLine || consecutiveNetFails >= 2;
+    }
+
+    function markConnectionHealthy() {
+      consecutiveNetFails = 0;
+      updateSyncBadge();
+    }
+
+    function markConnectionFailed() {
+      consecutiveNetFails++;
+      updateSyncBadge();
     }
 
     function saveSyncQueueToStorage() {
@@ -330,19 +341,17 @@
       } catch (e) {}
     }
 
-    // Saat Wi-Fi hidup kembali dan koneksi internet normal:
-    // 1. Kirim semua antrean offline ke Google Sheets
-    // 2. Segarkan Live Feed dengan data terbaru
     window.addEventListener("online", () => {
+      consecutiveNetFails = 0;
       updateSyncBadge();
       if (syncQueue.length > 0) {
         processSyncQueue();
       }
-      fetchLiveAttendanceFeed(false);
+      fetchLiveAttendanceFeed(true);
     });
 
-    // Mode offline hanya aktif saat Wi-Fi mati
     window.addEventListener("offline", () => {
+      consecutiveNetFails = Math.max(consecutiveNetFails, 2);
       updateSyncBadge();
       const updEl = document.getElementById("liveLastUpdate");
       const dot = document.getElementById("liveDot");
@@ -354,10 +363,10 @@
       const badge = document.getElementById("syncStatusBadge");
       if (!badge) return;
       const totalPending = syncQueue.length + activeSyncWorkers;
-      const wifiMati = isWifiOffline();
+      const offlineNow = isConfirmedOffline();
 
-      if (wifiMati || totalPending > 0) {
-        if (wifiMati) {
+      if (totalPending > 0 || offlineNow) {
+        if (offlineNow) {
           badge.className = "text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40";
           badge.textContent = totalPending > 0
             ? `Mode Offline • ${totalPending} tersimpan lokal`
@@ -851,7 +860,7 @@
       await setDeviceMode(savedDeviceMode);
 
       updateSyncBadge();
-      if (!isWifiOffline() && syncQueue.length > 0) {
+      if (syncQueue.length > 0) {
         processSyncQueue();
       }
     });
@@ -1403,8 +1412,8 @@
     const inFlightUserCodes = new Set();
 
     function processSyncQueue() {
-      // Mode offline hanya aktif saat Wi-Fi mati
-      if (isWifiOffline()) {
+      if (!navigator.onLine) {
+        consecutiveNetFails = Math.max(consecutiveNetFails, 2);
         updateSyncBadge();
         return;
       }
@@ -1435,8 +1444,13 @@
             waktuOverride: job.waktuScan
           })
         })
-          .then(response => response.json())
+          .then(response => {
+            if (!response.ok) throw new Error("HTTP " + response.status);
+            markConnectionHealthy();
+            return response.json();
+          })
           .then(res => {
+            markConnectionHealthy();
             if (res.success) {
               const namaAsli = res.data && res.data.nama ? res.data.nama : resolveUserDisplay(job.code).nama;
               const namaLengkap = res.data ? `${res.data.nama} (${res.data.kelasJabatan})` : resolveUserDisplay(job.code).displayTitle;
@@ -1474,6 +1488,7 @@
           })
           .catch(() => {
             hadNetworkError = true;
+            markConnectionFailed();
             syncQueue.unshift(job);
             saveSyncQueueToStorage();
           })
@@ -1481,10 +1496,9 @@
             inFlightUserCodes.delete(userKey);
             activeSyncWorkers--;
             updateSyncBadge();
-            if (!isWifiOffline() && syncQueue.length > 0) {
+            if (syncQueue.length > 0 && navigator.onLine) {
               setTimeout(processSyncQueue, hadNetworkError ? 2000 : 15);
-            } else if (!isWifiOffline() && activeSyncWorkers === 0) {
-              // Semua antrean sudah terkirim ke Google Sheets -> tarik data terbaru ke Live Feed
+            } else if (activeSyncWorkers === 0) {
               fetchLiveAttendanceFeed(false);
             }
           });
@@ -1599,7 +1613,7 @@
       if (livePollTimer) clearTimeout(livePollTimer);
 
       const runLoop = async () => {
-        if (!document.hidden && !isWifiOffline() && syncQueue.length === 0 && activeSyncWorkers === 0) {
+        if (!document.hidden && activeSyncWorkers === 0) {
           await fetchLiveAttendanceFeed(false);
         }
         livePollTimer = setTimeout(runLoop, 2500);
@@ -1609,7 +1623,8 @@
     }
 
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && !isWifiOffline()) {
+      if (!document.hidden) {
+        consecutiveNetFails = 0;
         if (syncQueue.length > 0) processSyncQueue();
         fetchLiveAttendanceFeed(false);
         focusScannerInput();
@@ -1617,10 +1632,9 @@
     });
 
     window.addEventListener("focus", () => {
-      if (!isWifiOffline()) {
-        if (syncQueue.length > 0) processSyncQueue();
-        fetchLiveAttendanceFeed(false);
-      }
+      consecutiveNetFails = 0;
+      if (syncQueue.length > 0) processSyncQueue();
+      fetchLiveAttendanceFeed(false);
       focusScannerInput();
     });
 
@@ -1637,7 +1651,9 @@
       const updEl = document.getElementById("liveLastUpdate");
       const dot = document.getElementById("liveDot");
 
-      if (isWifiOffline()) {
+      if (!navigator.onLine) {
+        consecutiveNetFails = Math.max(consecutiveNetFails, 2);
+        updateSyncBadge();
         if (updEl) updEl.textContent = "Offline (Wi-Fi Mati)";
         if (dot) dot.className = "w-2 h-2 rounded-full bg-rose-500";
         return;
@@ -1660,6 +1676,8 @@
           cache: "no-store"
         });
 
+        if (!response.ok) throw new Error("HTTP " + response.status);
+
         const rawText = await response.text();
         let res = null;
         try {
@@ -1671,7 +1689,8 @@
         }
 
         if (res && res.success && Array.isArray(res.data)) {
-          if (syncQueue.length > 0) {
+          markConnectionHealthy();
+          if (syncQueue.length > 0 && activeSyncWorkers === 0) {
             processSyncQueue();
           }
           if (Array.isArray(res.directory)) {
@@ -1681,7 +1700,9 @@
             todayScheduleConfig = Object.assign(todayScheduleConfig, res.schedule);
             evaluateAutoScanMode();
           }
-          mergeSpreadsheetLiveFeed(res.data);
+          if (syncQueue.length === 0 && activeSyncWorkers === 0) {
+            mergeSpreadsheetLiveFeed(res.data);
+          }
           const nowStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
           if (updEl) updEl.textContent = `Live • ${nowStr}`;
           if (dot) dot.className = "w-2 h-2 rounded-full bg-emerald-400 animate-pulse";
@@ -1690,8 +1711,9 @@
           if (dot) dot.className = "w-2 h-2 rounded-full bg-amber-400";
         }
       } catch (e) {
-        if (isWifiOffline()) {
-          if (updEl) updEl.textContent = "Offline (Wi-Fi Mati)";
+        markConnectionFailed();
+        if (isConfirmedOffline()) {
+          if (updEl) updEl.textContent = "Offline";
           if (dot) dot.className = "w-2 h-2 rounded-full bg-rose-500";
         } else {
           if (updEl) updEl.textContent = "Menghubungkan ulang...";
@@ -1855,7 +1877,7 @@
         title,
         detail,
         ok,
-        statusLabel: isWifiOffline() ? "Antre Offline" : "Menyimpan...",
+        statusLabel: isConfirmedOffline() ? "Antre Offline" : "Menyimpan...",
         isNew: true
       });
       if (sessionLogs.length > 50) sessionLogs.pop();
