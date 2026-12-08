@@ -512,6 +512,46 @@
       if (el) el.textContent = text;
     }
 
+    let manualInputAutoTimer = null;
+
+    function processRawScannerPayload(rawInput, sourceLabel = "Scanner USB/Wireless") {
+      const clean = String(rawInput || "").replace(/[\r\n\t]+/g, "").trim().toUpperCase();
+      if (!clean) return;
+
+      const knownKeys = Object.keys(localDirectoryMap);
+
+      // 1. Jika database lokal tersedia, cek kecocokan langsung atau gabungan 2 kode berdempetan
+      if (knownKeys.length > 0) {
+        if (localDirectoryMap[clean]) {
+          submitScanEntry(clean, sourceLabel);
+          return;
+        }
+
+        // Cek apakah merupakan 2 kode kartu valid yang menempel (Contoh: KODE_A + KODE_B)
+        for (let i = 0; i < knownKeys.length; i++) {
+          const firstCode = knownKeys[i];
+          if (firstCode.length >= 3 && clean.startsWith(firstCode)) {
+            const remainder = clean.slice(firstCode.length);
+            if (localDirectoryMap[remainder]) {
+              submitScanEntry(firstCode, sourceLabel);
+              setTimeout(() => submitScanEntry(remainder, sourceLabel), 60);
+              return;
+            }
+          }
+        }
+
+        // Jika panjang kode tidak wajar (> 15 karakter) & tidak cocok sama sekali -> karakter tercampur
+        if (clean.length > 15) {
+          playBeep(false);
+          showResult("error", "SCAN TERCAMPUR", "2 Kartu Terbaca Bersamaan", "Silakan tempelkan ulang kartu secara bergantian.");
+          return;
+        }
+      }
+
+      // 2. Fallback: jika database lokal belum terisi atau kode baru belum ada di cache
+      submitScanEntry(clean, sourceLabel);
+    }
+
     function flushHardwareScannerBuffer(sourceLabel = "Scanner USB/Wireless") {
       if (hwFlushTimer) {
         clearTimeout(hwFlushTimer);
@@ -524,7 +564,7 @@
       if (code.length >= 3) {
         const userDisp = resolveUserDisplay(code);
         updateHwSourceLabel(`${sourceLabel} • ${userDisp.nama}`);
-        submitScanEntry(code, sourceLabel);
+        processRawScannerPayload(code, sourceLabel);
       }
       focusScannerInput();
     }
@@ -533,16 +573,35 @@
       const manualInput = document.getElementById("manualCodeInput");
 
       if (manualInput) {
+        // 1. Jika scanner mengirim Enter/Tab, langsung proses seketika (0 ms)
         manualInput.addEventListener("keydown", function(e) {
           if (e.key === "Enter" || e.key === "Tab") {
+            if (manualInputAutoTimer) clearTimeout(manualInputAutoTimer);
             const val = manualInput.value.trim();
             if (val.length >= 3) {
               e.preventDefault();
               manualInput.value = "";
               const userDisp = resolveUserDisplay(val);
               updateHwSourceLabel(`Scanner/Input • ${userDisp.nama}`);
-              submitScanEntry(val, "Scanner USB/Wireless");
+              processRawScannerPayload(val, "Scanner USB/Wireless");
             }
+          }
+        });
+
+        // 2. Jika scanner TANPA Enter, proses otomatis 110 ms setelah scan selesai
+        manualInput.addEventListener("input", function() {
+          if (manualInputAutoTimer) clearTimeout(manualInputAutoTimer);
+          const val = manualInput.value.trim();
+          if (val.length >= 4) {
+            manualInputAutoTimer = setTimeout(function() {
+              const finalVal = manualInput.value.trim();
+              if (finalVal.length >= 4) {
+                manualInput.value = "";
+                const userDisp = resolveUserDisplay(finalVal);
+                updateHwSourceLabel(`Scanner Auto • ${userDisp.nama}`);
+                processRawScannerPayload(finalVal, "Scanner USB/Wireless");
+              }
+            }, 110);
           }
         });
 
@@ -580,18 +639,7 @@
         }
 
         if (e.key === "Enter" || e.key === "Tab") {
-          if (isTypingInManual) {
-            const val = manualInput.value.trim();
-            if (val.length >= 3) {
-              e.preventDefault();
-              manualInput.value = "";
-              hwScanBuffer = "";
-              const userDisp = resolveUserDisplay(val);
-              updateHwSourceLabel(`Scanner/Input • ${userDisp.nama}`);
-              submitScanEntry(val, "Scanner USB/Wireless");
-            }
-            return;
-          }
+          if (isTypingInManual) return;
 
           if (hwScanBuffer.trim().length >= 3) {
             e.preventDefault();
@@ -602,15 +650,15 @@
           return;
         }
 
-        if (e.key.length === 1) {
+        if (e.key.length === 1 && !isTypingInManual) {
           hwScanBuffer += e.key;
           hwLastKeyTime = now;
 
           if (hwFlushTimer) clearTimeout(hwFlushTimer);
           hwFlushTimer = setTimeout(function() {
-            if (!isTypingInManual && hwScanBuffer.trim().length >= 4) {
+            if (hwScanBuffer.trim().length >= 4) {
               flushHardwareScannerBuffer("Scanner Wireless (Auto)");
-            } else if (!isTypingInManual) {
+            } else {
               hwScanBuffer = "";
             }
           }, 110);
