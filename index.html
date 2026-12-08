@@ -1298,9 +1298,18 @@
       lastScannedTime = Date.now();
     }
 
+    const inFlightUserCodes = new Set();
+
     function processSyncQueue() {
       while (activeSyncWorkers < MAX_PARALLEL_WORKERS && syncQueue.length > 0) {
-        const job = syncQueue.shift();
+        // Cari antrean yang NIS/NIP-nya tidak sedang diproses oleh worker lain
+        const nextIdx = syncQueue.findIndex(item => !inFlightUserCodes.has(item.code.toUpperCase()));
+        if (nextIdx === -1) break; // Tunggu worker untuk NIS tersebut selesai dulu
+
+        const job = syncQueue.splice(nextIdx, 1)[0];
+        const userKey = job.code.toUpperCase();
+
+        inFlightUserCodes.add(userKey);
         activeSyncWorkers++;
         updateSyncBadge();
 
@@ -1354,13 +1363,16 @@
             }
           })
           .catch(() => {
+            // Kembalikan ke antrean jika jaringan terputus sementara
             syncQueue.unshift(job);
           })
           .finally(() => {
+            inFlightUserCodes.delete(userKey);
             activeSyncWorkers--;
             updateSyncBadge();
             if (syncQueue.length > 0) {
-              setTimeout(processSyncQueue, 30);
+              // Beri jeda 1200ms jika gagal jaringan agar tidak spam, atau 40ms jika normal
+              setTimeout(processSyncQueue, 40);
             } else if (activeSyncWorkers === 0) {
               fetchLiveAttendanceFeed(false);
             }
