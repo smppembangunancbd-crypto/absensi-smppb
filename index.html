@@ -295,7 +295,7 @@
     let notifTimeout = null;
     let syncQueue = [];
     let activeSyncWorkers = 0;
-    const MAX_PARALLEL_WORKERS = 8;
+    const MAX_PARALLEL_WORKERS = 4;
     let liveFeedRows = [];
     let knownRowKeys = new Set();
     let livePollTimer = null;
@@ -1548,6 +1548,15 @@
     window.addEventListener("focus", () => {
       fetchLiveAttendanceFeed(false);
       focusScannerInput();
+    });
+
+    window.addEventListener("beforeunload", function(e) {
+      if (syncQueue.length > 0 || activeSyncWorkers > 0) {
+        const msg = "Masih ada data absen yang sedang disimpan ke Spreadsheet. Yakin ingin menutup halaman?";
+        e.preventDefault();
+        e.returnValue = msg;
+        return msg;
+      }
     });
 
     async function fetchLiveAttendanceFeed(isManual = false) {
