@@ -325,7 +325,6 @@
     }
 
     function cleanNameForSpeech(rawName) {
-      // Hapus informasi dalam kurung seperti (9A) atau gelar di belakang koma agar pengucapan natural
       let clean = String(rawName || "").replace(/\([^)]*\)/g, "").trim();
       if (clean.includes(",")) {
         clean = clean.split(",")[0].trim();
@@ -333,27 +332,49 @@
       return clean || "Peserta";
     }
 
+    // ===== TEMPEL / GANTI BAGIAN INI =====
+    let ttsQueue = [];
+    let isSpeakingTts = false;
+
     function speakIndonesian(text) {
       if (!ttsEnabled || !soundEnabled) return;
       if (!("speechSynthesis" in window)) return;
       const phrase = String(text || "").trim();
       if (!phrase) return;
 
-      try {
-        // Batalkan antrean suara lama yang belum selesai agar langsung menyebut siswa terbaru
-        window.speechSynthesis.cancel();
-
-        const utter = new SpeechSynthesisUtterance(phrase);
-        utter.lang = "id-ID";
-        if (!preferredIdVoice) loadIndonesianVoice();
-        if (preferredIdVoice) utter.voice = preferredIdVoice;
-        utter.rate = 1.08;  // Sedikit sigap agar cocok untuk antrean
-        utter.pitch = 1.02;
-        utter.volume = 1.0;
-
-        window.speechSynthesis.speak(utter);
-      } catch (e) {}
+      // Batasi antrean maksimal 3 panggilan agar tidak tertinggal jauh
+      if (ttsQueue.length >= 3) {
+        ttsQueue.shift();
+      }
+      ttsQueue.push(phrase);
+      processTtsQueue();
     }
+
+    function processTtsQueue() {
+      if (isSpeakingTts || ttsQueue.length === 0) return;
+      isSpeakingTts = true;
+
+      const phrase = ttsQueue.shift();
+      const utter = new SpeechSynthesisUtterance(phrase);
+      utter.lang = "id-ID";
+      if (!preferredIdVoice) loadIndonesianVoice();
+      if (preferredIdVoice) utter.voice = preferredIdVoice;
+      utter.rate = 1.15; // Sedikit lebih cepat agar antrean 2 scanner lancar
+      utter.pitch = 1.02;
+      utter.volume = 1.0;
+
+      utter.onend = () => {
+        isSpeakingTts = false;
+        processTtsQueue();
+      };
+      utter.onerror = () => {
+        isSpeakingTts = false;
+        processTtsQueue();
+      };
+
+      window.speechSynthesis.speak(utter);
+    }
+    // ===== BATAS BAGIAN YANG DIGANTI =====
 
     function updateTtsButtonUI() {
       const btn = document.getElementById("btnTtsToggle");
@@ -376,8 +397,12 @@
       if (ttsEnabled) {
         unlockScannerAudio();
         speakIndonesian("Suara panggilan nama aktif.");
-      } else if ("speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
+      } else {
+        ttsQueue = [];
+        isSpeakingTts = false;
+        if ("speechSynthesis" in window) {
+          window.speechSynthesis.cancel();
+        }
       }
       focusScannerInput();
     }
