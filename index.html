@@ -514,20 +514,43 @@
 
     let manualInputAutoTimer = null;
 
+    // Helper untuk mengecek apakah targetCode muncul berurutan di dalam string tercampur
+    function extractSubsequence(sourceStr, targetCode) {
+      let sIdx = 0;
+      let tIdx = 0;
+      const usedIndices = new Set();
+
+      while (sIdx < sourceStr.length && tIdx < targetCode.length) {
+        if (sourceStr[sIdx] === targetCode[tIdx]) {
+          usedIndices.add(sIdx);
+          tIdx++;
+        }
+        sIdx++;
+      }
+
+      if (tIdx !== targetCode.length) return null;
+
+      let remainder = "";
+      for (let i = 0; i < sourceStr.length; i++) {
+        if (!usedIndices.has(i)) remainder += sourceStr[i];
+      }
+      return remainder;
+    }
+
     function processRawScannerPayload(rawInput, sourceLabel = "Scanner USB/Wireless") {
       const clean = String(rawInput || "").replace(/[\r\n\t]+/g, "").trim().toUpperCase();
       if (!clean) return;
 
       const knownKeys = Object.keys(localDirectoryMap);
 
-      // 1. Jika database lokal tersedia, cek kecocokan langsung atau gabungan 2 kode berdempetan
       if (knownKeys.length > 0) {
+        // 1. Cocok langsung 100% dengan 1 kartu
         if (localDirectoryMap[clean]) {
           submitScanEntry(clean, sourceLabel);
           return;
         }
 
-        // Cek apakah merupakan 2 kode kartu valid yang menempel (Contoh: KODE_A + KODE_B)
+        // 2. Cek 2 kode valid menempel berurutan (KODE_A + KODE_B)
         for (let i = 0; i < knownKeys.length; i++) {
           const firstCode = knownKeys[i];
           if (firstCode.length >= 3 && clean.startsWith(firstCode)) {
@@ -540,15 +563,31 @@
           }
         }
 
-        // Jika panjang kode tidak wajar (> 15 karakter) & tidak cocok sama sekali -> karakter tercampur
-        if (clean.length > 15) {
+        // 3. Cek 2 kode yang karakternya saling menyisip (2 scanner menembak bersamaan persis)
+        if (clean.length >= 6 && clean.length <= 32) {
+          for (let i = 0; i < knownKeys.length; i++) {
+            const candidateA = knownKeys[i];
+            if (candidateA.length >= 3 && candidateA.length < clean.length) {
+              const candidateB = extractSubsequence(clean, candidateA);
+              if (candidateB && localDirectoryMap[candidateB]) {
+                submitScanEntry(candidateA, sourceLabel);
+                setTimeout(() => submitScanEntry(candidateB, sourceLabel), 60);
+                return;
+              }
+            }
+          }
+        }
+
+        // 4. Jika kode terpotong / tidak lengkap saat antrean padat -> beri peringatan jelas
+        if (clean.length < 4 || clean.length > 15) {
           playBeep(false);
-          showResult("error", "SCAN TERCAMPUR", "2 Kartu Terbaca Bersamaan", "Silakan tempelkan ulang kartu secara bergantian.");
+          showResult("error", "PINDAI ULANG KARTU", "Scan Tidak Lengkap / Bertumpuk", "Tempelkan ulang kartu ke scanner dengan tenang.");
+          showErrorModal("Pindai Ulang Kartu", "Kode terbaca tidak lengkap atau bertumpuk dengan scanner lain.");
           return;
         }
       }
 
-      // 2. Fallback: jika database lokal belum terisi atau kode baru belum ada di cache
+      // 5. Fallback ke server jika kode baru belum masuk cache lokal
       submitScanEntry(clean, sourceLabel);
     }
 
@@ -1313,6 +1352,8 @@
         activeSyncWorkers++;
         updateSyncBadge();
 
+        let hadNetworkError = false;
+
         fetch(job.gasUrl, {
           method: "POST",
           redirect: "follow",
@@ -1363,7 +1404,8 @@
             }
           })
           .catch(() => {
-            // Kembalikan ke antrean jika jaringan terputus sementara
+            // Tandai error jaringan & kembalikan ke antrean
+            hadNetworkError = true;
             syncQueue.unshift(job);
           })
           .finally(() => {
@@ -1371,8 +1413,8 @@
             activeSyncWorkers--;
             updateSyncBadge();
             if (syncQueue.length > 0) {
-              // Beri jeda 1200ms jika gagal jaringan agar tidak spam, atau 40ms jika normal
-              setTimeout(processSyncQueue, 40);
+              // Beri jeda 1500 ms jika Wi-Fi sempat putus, atau 40 ms jika normal
+              setTimeout(processSyncQueue, hadNetworkError ? 1500 : 40);
             } else if (activeSyncWorkers === 0) {
               fetchLiveAttendanceFeed(false);
             }
