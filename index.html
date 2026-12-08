@@ -852,35 +852,59 @@
       const video = document.getElementById("videoPreview");
       const canvas = document.getElementById("scanCanvas");
       const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      let frameCount = 0;
 
       async function tick() {
-        if (!videoStream || video.readyState !== video.HAVE_ENOUGH_DATA) {
+        if (!videoStream || video.readyState < 2) {
           scanLoopId = requestAnimationFrame(tick);
           return;
         }
 
+        frameCount++;
+        let detectedValue = "";
+
         try {
+          // 1. Coba native BarcodeDetector jika tersedia
           if (nativeDetector) {
             const barcodes = await nativeDetector.detect(video);
-            if (barcodes && barcodes.length > 0) {
-              handleDetectedCode(barcodes[0].rawValue, "Kamera Live");
+            if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+              detectedValue = barcodes[0].rawValue;
             }
-          } else if (typeof jsQR !== "undefined") {
+          }
+
+          // 2. Selalu jalankan jsQR sebagai cadangan utama jika nativeDetector kosong
+          if (!detectedValue && typeof jsQR !== "undefined") {
             const vw = video.videoWidth;
             const vh = video.videoHeight;
-            const cropSize = Math.min(vw, vh) * 0.65;
-            const sx = (vw - cropSize) / 2;
-            const sy = (vh - cropSize) / 2;
+            if (vw > 0 && vh > 0) {
+              // Bergantian antara pembacaan area penuh & area tengah agar akurat di segala jarak
+              const useFullFrame = (frameCount % 2 === 0);
+              const targetSize = 400;
+              canvas.width = targetSize;
+              canvas.height = targetSize;
 
-            canvas.width = 300;
-            canvas.height = 300;
-            ctx.drawImage(video, sx, sy, cropSize, cropSize, 0, 0, 300, 300);
-            const imageData = ctx.getImageData(0, 0, 300, 300);
-            const codeObj = jsQR(imageData.data, 300, 300, { inversionAttempts: "dontInvert" });
+              if (useFullFrame) {
+                ctx.drawImage(video, 0, 0, vw, vh, 0, 0, targetSize, targetSize);
+              } else {
+                const cropSize = Math.min(vw, vh) * 0.80;
+                const sx = (vw - cropSize) / 2;
+                const sy = (vh - cropSize) / 2;
+                ctx.drawImage(video, sx, sy, cropSize, cropSize, 0, 0, targetSize, targetSize);
+              }
 
-            if (codeObj && codeObj.data) {
-              handleDetectedCode(codeObj.data, "Kamera Live");
+              const imageData = ctx.getImageData(0, 0, targetSize, targetSize);
+              const codeObj = jsQR(imageData.data, targetSize, targetSize, {
+                inversionAttempts: "attemptBoth"
+              });
+
+              if (codeObj && codeObj.data) {
+                detectedValue = codeObj.data;
+              }
             }
+          }
+
+          if (detectedValue) {
+            handleDetectedCode(detectedValue, "Kamera Live");
           }
         } catch (e) {}
 
