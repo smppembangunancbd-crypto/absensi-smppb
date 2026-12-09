@@ -10,19 +10,19 @@
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
     body { font-family: 'Inter', sans-serif; }
-    #videoPreview { border-radius: 1rem; object-fit: cover; width: 100%; height: 100%; }
+    #videoPreview { border-radius: 1rem; object-fit: cover; width: 100%; height: 100%; transition: transform 0.2s ease; }
     .scan-laser {
       position: absolute;
-      left: 10%;
-      right: 10%;
+      left: 8%;
+      right: 8%;
       height: 2px;
       background: #10b981;
       box-shadow: 0 0 12px #10b981, 0 0 20px #10b981;
-      animation: laserMove 2s infinite alternate ease-in-out;
+      animation: laserMove 1.6s infinite alternate ease-in-out;
     }
     @keyframes laserMove {
-      0% { top: 15%; }
-      100% { top: 85%; }
+      0% { top: 12%; }
+      100% { top: 88%; }
     }
     @keyframes rowSlideIn {
       from { opacity: 0; transform: translateY(-8px); background-color: rgba(16, 185, 129, 0.22); }
@@ -122,20 +122,40 @@
                 <span id="camStatusDot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
                 <span id="camStatusText">Kamera Nonaktif</span>
               </span>
-              <select id="cameraSelect" onchange="startCamera()" class="bg-slate-800 border border-slate-700 text-slate-200 text-xs rounded-xl px-2.5 py-1.5 max-w-[190px] sm:max-w-[230px] truncate">
-                <option value="">Memuat kamera...</option>
-              </select>
+              <div class="flex items-center gap-1.5">
+                <span id="camEngineBadge" class="hidden sm:inline-block px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-[10px] font-mono text-emerald-300">HD • FastScan</span>
+                <select id="cameraSelect" onchange="startCamera()" class="bg-slate-800 border border-slate-700 text-slate-200 text-xs rounded-xl px-2.5 py-1.5 max-w-[170px] sm:max-w-[210px] truncate">
+                  <option value="">Memuat kamera...</option>
+                </select>
+              </div>
             </div>
 
             <!-- Kontainer Video -->
-            <div class="relative rounded-2xl overflow-hidden bg-black h-[260px] sm:h-[310px] flex items-center justify-center">
+            <div onclick="triggerCameraRefocus()" class="relative rounded-2xl overflow-hidden bg-black h-[270px] sm:h-[325px] flex items-center justify-center cursor-pointer select-none">
               <video id="videoPreview" playsinline autoplay muted class="hidden"></video>
               <canvas id="scanCanvas" class="hidden"></canvas>
 
               <!-- Bingkai Target Scan -->
               <div id="scanTargetBox" class="hidden absolute inset-0 pointer-events-none flex items-center justify-center">
-                <div id="targetFrame" class="w-52 h-52 sm:w-56 sm:h-56 border-2 border-emerald-400/80 rounded-2xl relative shadow-[0_0_0_9999px_rgba(2,6,23,0.45)]">
+                <div id="targetFrame" class="w-56 h-56 sm:w-60 sm:h-60 border-2 border-emerald-400/80 rounded-2xl relative shadow-[0_0_0_9999px_rgba(2,6,23,0.42)] transition-all duration-150">
                   <div id="laserLine" class="scan-laser"></div>
+                </div>
+              </div>
+
+              <!-- Kontrol Cepat Kamera (Zoom, Mirror, Torch) -->
+              <div id="cameraQuickControls" onclick="event.stopPropagation()" class="hidden absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1.5 z-10">
+                <div class="flex items-center gap-1 bg-slate-950/80 backdrop-blur-md border border-slate-700/80 p-1 rounded-xl">
+                  <button type="button" onclick="setCameraZoom(1)" id="btnZoom1" class="px-2 py-1 rounded-lg text-[10px] font-extrabold bg-emerald-600 text-white">1x</button>
+                  <button type="button" onclick="setCameraZoom(1.5)" id="btnZoom15" class="px-2 py-1 rounded-lg text-[10px] font-extrabold text-slate-300 hover:text-white">1.5x</button>
+                  <button type="button" onclick="setCameraZoom(2)" id="btnZoom2" class="px-2 py-1 rounded-lg text-[10px] font-extrabold text-slate-300 hover:text-white">2x</button>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" id="btnCamMirror" onclick="toggleCameraMirror()" class="px-2.5 py-1.5 rounded-xl bg-slate-950/80 backdrop-blur-md border border-slate-700/80 text-[10px] font-bold text-slate-200 hover:text-white flex items-center gap-1" title="Balik Tampilan Cermin">
+                    <i class="fa-solid fa-left-right"></i> Cermin
+                  </button>
+                  <button type="button" id="btnCamTorch" onclick="toggleCameraTorch()" class="hidden px-2.5 py-1.5 rounded-xl bg-slate-950/80 backdrop-blur-md border border-slate-700/80 text-[10px] font-bold text-amber-300 hover:text-amber-200 flex items-center gap-1" title="Nyalakan Lampu Flash">
+                    <i class="fa-solid fa-bolt"></i> Senter
+                  </button>
                 </div>
               </div>
 
@@ -293,6 +313,12 @@
     let videoStream = null;
     let scanLoopId = null;
     let nativeDetector = null;
+    let isDetectingFrame = false;
+    let scanFrameCounter = 0;
+    let currentCamZoom = 1;
+    let hardwareZoomSupported = false;
+    let isCamMirrored = false;
+    let isCamTorchOn = false;
     let lastScannedCode = "";
     let lastScannedTime = 0;
     let sessionLogs = [];
@@ -516,7 +542,6 @@
 
       const phrase = ttsQueue.shift();
 
-      // Beri jeda 320ms agar nada chime selesai lebih dulu dan tidak memotong suara nama
       setTimeout(() => {
         if (!ttsEnabled || !soundEnabled) {
           isSpeakingTts = false;
@@ -525,7 +550,7 @@
         }
 
         const utter = new SpeechSynthesisUtterance(phrase);
-        activeTtsUtterance = utter; // Kunci objek di memori agar tidak terpotong Garbage Collector browser
+        activeTtsUtterance = utter;
         utter.lang = "id-ID";
         if (!preferredIdVoice) loadIndonesianVoice();
         if (preferredIdVoice) {
@@ -548,13 +573,11 @@
           setTimeout(processTtsQueue, 120);
         };
 
-        // Batas tunggu awal 6 detik saat server suara cloud Google sedang buffering
         ttsWatchdogTimer = setTimeout(() => {
           try { window.speechSynthesis.cancel(); } catch (e) {}
           finishSpeech();
         }, 6000);
 
-        // Hitung ulang batas waktu setelah suara benar-benar mulai berbunyi sesuai panjang nama
         utter.onstart = () => {
           if (ttsWatchdogTimer) clearTimeout(ttsWatchdogTimer);
           const dynamicDuration = Math.max(5500, phrase.length * 130);
@@ -1128,14 +1151,14 @@
         btnIn.className = "py-2.5 rounded-xl font-extrabold text-xs sm:text-sm bg-emerald-600 text-white shadow-lg transition flex items-center justify-center gap-2";
         btnOut.className = "py-2.5 rounded-xl font-extrabold text-xs sm:text-sm text-slate-400 hover:text-white transition flex items-center justify-center gap-2";
         camCard.className = "bg-slate-900 rounded-2xl border-2 border-emerald-500/60 p-3.5 space-y-3 shadow-xl transition-colors";
-        targetFrame.className = "w-52 h-52 sm:w-56 sm:h-56 border-2 border-emerald-400/80 rounded-2xl relative shadow-[0_0_0_9999px_rgba(2,6,23,0.45)]";
+        targetFrame.className = "w-56 h-56 sm:w-60 sm:h-60 border-2 border-emerald-400/80 rounded-2xl relative shadow-[0_0_0_9999px_rgba(2,6,23,0.42)] transition-all duration-150";
         laserLine.style.background = "#10b981";
         laserLine.style.boxShadow = "0 0 12px #10b981, 0 0 20px #10b981";
       } else {
         btnOut.className = "py-2.5 rounded-xl font-extrabold text-xs sm:text-sm bg-blue-600 text-white shadow-lg transition flex items-center justify-center gap-2";
         btnIn.className = "py-2.5 rounded-xl font-extrabold text-xs sm:text-sm text-slate-400 hover:text-white transition flex items-center justify-center gap-2";
         camCard.className = "bg-slate-900 rounded-2xl border-2 border-blue-500/60 p-3.5 space-y-3 shadow-xl transition-colors";
-        targetFrame.className = "w-52 h-52 sm:w-56 sm:h-56 border-2 border-blue-400/80 rounded-2xl relative shadow-[0_0_0_9999px_rgba(2,6,23,0.45)]";
+        targetFrame.className = "w-56 h-56 sm:w-60 sm:h-60 border-2 border-blue-400/80 rounded-2xl relative shadow-[0_0_0_9999px_rgba(2,6,23,0.42)] transition-all duration-150";
         laserLine.style.background = "#3b82f6";
         laserLine.style.boxShadow = "0 0 12px #3b82f6, 0 0 20px #3b82f6";
       }
@@ -1316,6 +1339,7 @@
       }
     }
 
+    // ==================== KAMERA HD & PEMBACA QR SUPER CEPAT ====================
     async function populateCameras() {
       const select = document.getElementById("cameraSelect");
       try {
@@ -1339,6 +1363,88 @@
       }
     }
 
+    function updateVideoTransform() {
+      const video = document.getElementById("videoPreview");
+      if (!video) return;
+      const scaleX = isCamMirrored ? -1 : 1;
+      const digitalScale = hardwareZoomSupported ? 1 : currentCamZoom;
+      video.style.transform = `scale(${scaleX * digitalScale}, ${digitalScale})`;
+    }
+
+    function toggleCameraMirror() {
+      isCamMirrored = !isCamMirrored;
+      const btn = document.getElementById("btnCamMirror");
+      if (btn) {
+        btn.className = isCamMirrored
+          ? "px-2.5 py-1.5 rounded-xl bg-emerald-600/90 border border-emerald-400 text-[10px] font-extrabold text-white flex items-center gap-1"
+          : "px-2.5 py-1.5 rounded-xl bg-slate-950/80 backdrop-blur-md border border-slate-700/80 text-[10px] font-bold text-slate-200 hover:text-white flex items-center gap-1";
+      }
+      updateVideoTransform();
+    }
+
+    async function setCameraZoom(zoomLevel) {
+      currentCamZoom = zoomLevel;
+      ["btnZoom1", "btnZoom15", "btnZoom2"].forEach(id => {
+        const b = document.getElementById(id);
+        if (b) b.className = "px-2 py-1 rounded-lg text-[10px] font-extrabold text-slate-300 hover:text-white";
+      });
+      const activeId = zoomLevel === 2 ? "btnZoom2" : zoomLevel === 1.5 ? "btnZoom15" : "btnZoom1";
+      const activeBtn = document.getElementById(activeId);
+      if (activeBtn) activeBtn.className = "px-2 py-1 rounded-lg text-[10px] font-extrabold bg-emerald-600 text-white";
+
+      if (videoStream) {
+        const track = videoStream.getVideoTracks()[0];
+        if (track && typeof track.getCapabilities === "function") {
+          const caps = track.getCapabilities();
+          if (caps && caps.zoom) {
+            const clamped = Math.min(caps.zoom.max, Math.max(caps.zoom.min, zoomLevel));
+            try {
+              await track.applyConstraints({ advanced: [{ zoom: clamped }] });
+              hardwareZoomSupported = true;
+            } catch (e) {
+              hardwareZoomSupported = false;
+            }
+          }
+        }
+      }
+      updateVideoTransform();
+    }
+
+    async function toggleCameraTorch() {
+      if (!videoStream) return;
+      const track = videoStream.getVideoTracks()[0];
+      if (!track) return;
+      isCamTorchOn = !isCamTorchOn;
+      try {
+        await track.applyConstraints({ advanced: [{ torch: isCamTorchOn }] });
+        const btn = document.getElementById("btnCamTorch");
+        if (btn) {
+          btn.className = isCamTorchOn
+            ? "px-2.5 py-1.5 rounded-xl bg-amber-500 text-slate-950 border border-amber-300 text-[10px] font-extrabold flex items-center gap-1"
+            : "px-2.5 py-1.5 rounded-xl bg-slate-950/80 backdrop-blur-md border border-slate-700/80 text-[10px] font-bold text-amber-300 hover:text-amber-200 flex items-center gap-1";
+        }
+      } catch (e) {
+        isCamTorchOn = false;
+      }
+    }
+
+    async function triggerCameraRefocus() {
+      if (!videoStream) return;
+      const frame = document.getElementById("targetFrame");
+      if (frame) {
+        frame.classList.add("scale-95", "border-white");
+        setTimeout(() => frame.classList.remove("scale-95", "border-white"), 180);
+      }
+      const track = videoStream.getVideoTracks()[0];
+      if (track && typeof track.applyConstraints === "function") {
+        try {
+          await track.applyConstraints({
+            advanced: [{ focusMode: "continuous" }, { exposureMode: "continuous" }]
+          });
+        } catch (e) {}
+      }
+    }
+
     async function startCamera() {
       if (deviceMode !== "CAMERA") return;
       unlockScannerAudio();
@@ -1346,16 +1452,19 @@
       const video = document.getElementById("videoPreview");
       const placeholder = document.getElementById("cameraPlaceholder");
       const targetBox = document.getElementById("scanTargetBox");
+      const quickControls = document.getElementById("cameraQuickControls");
       const dot = document.getElementById("camStatusDot");
       const statusTxt = document.getElementById("camStatusText");
+      const engineBadge = document.getElementById("camEngineBadge");
       const selectedDeviceId = document.getElementById("cameraSelect").value;
 
       const constraints = {
         video: {
           deviceId: selectedDeviceId ? { exact: selectedDeviceId } : undefined,
           facingMode: selectedDeviceId ? undefined : "environment",
-          width: { ideal: 640 },
-          height: { ideal: 480 }
+          width: { ideal: 1280, min: 640 },
+          height: { ideal: 720, min: 480 },
+          frameRate: { ideal: 30 }
         },
         audio: false
       };
@@ -1365,12 +1474,43 @@
         video.srcObject = videoStream;
         await video.play();
 
+        const track = videoStream.getVideoTracks()[0];
+        if (track && typeof track.getCapabilities === "function") {
+          const caps = track.getCapabilities();
+          const adv = [];
+          if (caps.focusMode && caps.focusMode.includes("continuous")) {
+            adv.push({ focusMode: "continuous" });
+          }
+          if (caps.exposureMode && caps.exposureMode.includes("continuous")) {
+            adv.push({ exposureMode: "continuous" });
+          }
+          if (caps.whiteBalanceMode && caps.whiteBalanceMode.includes("continuous")) {
+            adv.push({ whiteBalanceMode: "continuous" });
+          }
+          if (adv.length > 0) {
+            try { await track.applyConstraints({ advanced: adv }); } catch (e) {}
+          }
+
+          const torchBtn = document.getElementById("btnCamTorch");
+          if (torchBtn) {
+            torchBtn.classList.toggle("hidden", !caps.torch);
+          }
+        }
+
+        const vw = video.videoWidth || 640;
+        const vh = video.videoHeight || 480;
+        if (engineBadge) {
+          engineBadge.textContent = `${vw}×${vh} • ${nativeDetector ? "Native+jsQR" : "jsQR HD"}`;
+        }
+
         video.classList.remove("hidden");
         targetBox.classList.remove("hidden");
+        if (quickControls) quickControls.classList.remove("hidden");
         placeholder.classList.add("hidden");
         dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping";
         statusTxt.textContent = "Kamera Live Aktif";
 
+        setCameraZoom(1);
         startScanLoop();
       } catch (err) {
         dot.className = "w-2.5 h-2.5 rounded-full bg-rose-500";
@@ -1383,15 +1523,39 @@
         cancelAnimationFrame(scanLoopId);
         scanLoopId = null;
       }
+      isDetectingFrame = false;
+      isCamTorchOn = false;
+      hardwareZoomSupported = false;
+      currentCamZoom = 1;
+
       if (videoStream) {
         videoStream.getTracks().forEach(track => track.stop());
         videoStream = null;
       }
       document.getElementById("videoPreview").classList.add("hidden");
       document.getElementById("scanTargetBox").classList.add("hidden");
+      const quickControls = document.getElementById("cameraQuickControls");
+      if (quickControls) quickControls.classList.add("hidden");
+      const torchBtn = document.getElementById("btnCamTorch");
+      if (torchBtn) torchBtn.classList.add("hidden");
       document.getElementById("cameraPlaceholder").classList.remove("hidden");
       document.getElementById("camStatusDot").className = "w-2.5 h-2.5 rounded-full bg-slate-500";
       document.getElementById("camStatusText").textContent = "Kamera Dimatikan";
+    }
+
+    function boostImageContrast(imageData) {
+      const data = imageData.data;
+      const factor = 1.45;
+      const intercept = 128 * (1 - factor);
+      for (let i = 0; i < data.length; i += 4) {
+        const lum = (data[i] * 0.299) + (data[i + 1] * 0.587) + (data[i + 2] * 0.114);
+        let val = lum * factor + intercept;
+        if (val < 0) val = 0;
+        else if (val > 255) val = 255;
+        data[i] = val;
+        data[i + 1] = val;
+        data[i + 2] = val;
+      }
     }
 
     function startScanLoop() {
@@ -1402,44 +1566,67 @@
 
       async function tick(now) {
         if (!videoStream) return;
-        if (video.readyState >= 2 && (now - lastFrameTime) >= 75) {
+
+        if (!isDetectingFrame && video.readyState >= 2 && (now - lastFrameTime) >= 35) {
           lastFrameTime = now;
+          isDetectingFrame = true;
+          scanFrameCounter++;
           let detectedValue = "";
 
           try {
-            if (nativeDetector) {
-              const barcodes = await nativeDetector.detect(video);
-              if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
-                detectedValue = barcodes[0].rawValue;
-              }
-            }
+            const vw = video.videoWidth;
+            const vh = video.videoHeight;
 
-            if (!detectedValue && typeof jsQR !== "undefined") {
-              const vw = video.videoWidth;
-              const vh = video.videoHeight;
-              if (vw > 0 && vh > 0) {
-                const targetSize = 320;
+            if (vw > 0 && vh > 0) {
+              const targetSize = 480;
+              if (canvas.width !== targetSize || canvas.height !== targetSize) {
                 canvas.width = targetSize;
                 canvas.height = targetSize;
-                const cropSize = Math.min(vw, vh) * 0.82;
-                const sx = (vw - cropSize) / 2;
-                const sy = (vh - cropSize) / 2;
-                ctx.drawImage(video, sx, sy, cropSize, cropSize, 0, 0, targetSize, targetSize);
+              }
+              ctx.imageSmoothingEnabled = false;
 
+              // Alternasi crop rapat (60%) untuk QR kecil/jauh & crop lebar (88%) untuk kartu besar/agak miring
+              const isTightPass = (scanFrameCounter % 2 === 0);
+              const digitalFactor = hardwareZoomSupported ? 1 : currentCamZoom;
+              const baseRatio = isTightPass ? 0.60 : 0.88;
+              const cropRatio = Math.min(0.95, baseRatio / digitalFactor);
+
+              const cropSize = Math.min(vw, vh) * cropRatio;
+              const sx = (vw - cropSize) / 2;
+              const sy = (vh - cropSize) / 2;
+
+              ctx.drawImage(video, sx, sy, cropSize, cropSize, 0, 0, targetSize, targetSize);
+
+              if (nativeDetector) {
+                try {
+                  const barcodes = await nativeDetector.detect(canvas);
+                  if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+                    detectedValue = barcodes[0].rawValue;
+                  }
+                } catch (detErr) {}
+              }
+
+              if (!detectedValue && typeof jsQR !== "undefined") {
                 const imageData = ctx.getImageData(0, 0, targetSize, targetSize);
+                if (!isTightPass) {
+                  boostImageContrast(imageData);
+                }
                 const codeObj = jsQR(imageData.data, targetSize, targetSize, {
-                  inversionAttempts: "dontInvert"
+                  inversionAttempts: isTightPass ? "dontInvert" : "attemptBoth"
                 });
                 if (codeObj && codeObj.data) {
                   detectedValue = codeObj.data;
                 }
               }
-            }
 
-            if (detectedValue) {
-              handleDetectedCode(detectedValue, "Kamera Live");
+              if (detectedValue) {
+                handleDetectedCode(detectedValue, "Kamera Live");
+              }
             }
-          } catch (e) {}
+          } catch (e) {
+          } finally {
+            isDetectingFrame = false;
+          }
         }
 
         scanLoopId = requestAnimationFrame(tick);
@@ -1448,15 +1635,27 @@
       scanLoopId = requestAnimationFrame(tick);
     }
 
+    function flashTargetFrameSuccess() {
+      const frame = document.getElementById("targetFrame");
+      if (!frame) return;
+      frame.style.borderColor = "#34d399";
+      frame.style.boxShadow = "0 0 24px rgba(16,185,129,0.9), 0 0 0 9999px rgba(2,6,23,0.42)";
+      setTimeout(() => {
+        frame.style.borderColor = "";
+        frame.style.boxShadow = "";
+      }, 280);
+    }
+
     function handleDetectedCode(rawCode, sourceLabel = "Kamera Live") {
       const code = String(rawCode || "").trim();
       if (!code) return;
 
       const now = Date.now();
-      if (code === lastScannedCode && (now - lastScannedTime) < 1500) {
+      if (code === lastScannedCode && (now - lastScannedTime) < 1200) {
         return;
       }
 
+      flashTargetFrameSuccess();
       lastScannedCode = code;
       lastScannedTime = now;
       submitScanEntry(code, sourceLabel);
@@ -1710,7 +1909,6 @@
             }
           });
 
-          // Jika server mengembalikan isi terbaru sheet Absensi, langsung selaraskan Live Feed
           if (Array.isArray(res && res.liveFeed) && syncQueue.length === 0) {
             mergeSpreadsheetLiveFeed(res.liveFeed, true);
           } else {
