@@ -231,6 +231,57 @@
     </div>
   </div>
 
+  const DIRECTORY_CACHE_KEY = "smp_pembangunan_directory_v1";
+  let localDirectoryMap = {};
+  
+  function loadDirectoryFromCache() {
+    try {
+      const raw = localStorage.getItem(DIRECTORY_CACHE_KEY);
+      if (raw) {
+        localDirectoryMap = JSON.parse(raw) || {};
+      }
+    } catch (e) {
+      localDirectoryMap = {};
+    }
+  }
+  
+  function saveDirectoryToCache(dirArray) {
+    if (!Array.isArray(dirArray)) return;
+    const map = {};
+    dirArray.forEach(item => {
+      const idKey = String(item.id || "").trim().toUpperCase();
+      const qrKey = String(item.qrCode || item.id || "").trim().toUpperCase();
+      const infoObj = {
+        id: item.id,
+        nama: item.nama || idKey,
+        kelasJabatan: item.info || ""
+      };
+      if (idKey) map[idKey] = infoObj;
+      if (qrKey) map[qrKey] = infoObj;
+    });
+    localDirectoryMap = map;
+    try {
+      localStorage.setItem(DIRECTORY_CACHE_KEY, JSON.stringify(map));
+    } catch (e) {}
+  }
+  
+  function resolveUserDisplay(code) {
+    const key = String(code || "").trim().toUpperCase();
+    const found = localDirectoryMap[key];
+    if (found) {
+      return {
+        nama: found.nama,
+        kelasJabatan: found.kelasJabatan,
+        displayTitle: found.kelasJabatan ? `${found.nama} (${found.kelasJabatan})` : found.nama
+      };
+    }
+    return {
+      nama: `Peserta (${code})`,
+      kelasJabatan: "Memuat data...",
+      displayTitle: `Peserta (${code})`
+    };
+  }
+  
   <script>
     const GAS_URL_KEY = "smp_pembangunan_gas_webapp_url";
     const DAILY_LOCK_PREFIX = "smp_pembangunan_absen_harian_";
@@ -874,110 +925,117 @@
     function submitScanEntry(code, sourceLabel = "Scanner USB/Wireless") {
       const cleanCode = String(code || "").trim();
       if (!cleanCode) return;
-
+    
       const modeLabel = scanMode === "IN" ? "MASUK" : "PULANG";
-
+      const userDisplay = resolveUserDisplay(cleanCode);
+    
       if (hasAttendedToday(cleanCode, scanMode)) {
         playBeep(false);
-        const alreadyMsg = `Sudah melakukan Absen ${modeLabel} hari ini (maksimal 1x per hari).`;
-        showResult("error", `SUDAH ABSEN ${modeLabel}`, `Kode: ${cleanCode}`, alreadyMsg);
-        showErrorModal(cleanCode, alreadyMsg);
+        const alreadyMsg = `Sudah melakukan Absen ${modeLabel} hari ini.`;
+        showResult("error", `SUDAH ABSEN ${modeLabel}`, userDisplay.displayTitle, alreadyMsg);
+        showErrorModal(userDisplay.displayTitle, alreadyMsg);
         lastScannedCode = cleanCode;
         lastScannedTime = Date.now();
         return;
       }
-
+    
       const gasUrl = getGasUrl();
       if (!gasUrl || !gasUrl.startsWith("http")) {
         playBeep(false);
-        showResult("error", "URL BELUM DIATUR", "Gagal Mengirim Scan", "Klik tombol 'URL GAS' di kanan atas dan tempelkan link Web App Anda.");
+        showResult("error", "URL BELUM DIATUR", "Gagal Mengirim Scan", "Klik tombol 'URL GAS' di kanan atas.");
         toggleConfigModal();
         return;
       }
-
-      const timeNow = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-      markAttendedToday(cleanCode, scanMode, timeNow);
+    
+      const nowObj = new Date();
+      const hh = String(nowObj.getHours()).padStart(2, "0");
+      const mm = String(nowObj.getMinutes()).padStart(2, "0");
+      const ss = String(nowObj.getSeconds()).padStart(2, "0");
+      const waktuScanAktual = `${hh}:${mm}`; // Waktu presisi saat kartu dipindai
+      const timeNowDisplay = `${hh}:${mm}:${ss}`;
+    
+      markAttendedToday(cleanCode, scanMode, waktuScanAktual);
       playBeep(true);
-
-      const instantMsg = `Absen ${modeLabel} tercatat (${timeNow}) • Antrean kirim ke Spreadsheet...`;
-      showResult("success", `TERCATAT • ${modeLabel}`, `ID: ${cleanCode}`, instantMsg);
-      if (syncQueue.length === 0) {
-        showSuccessModal(scanMode, `ID: ${cleanCode}`, `Absen ${modeLabel} Berhasil (${timeNow})`);
-      }
-
+    
+      const instantMsg = `Absen ${modeLabel} pukul ${waktuScanAktual} WIB`;
+      showResult("success", `TERCATAT • ${modeLabel}`, userDisplay.displayTitle, instantMsg);
+      showSuccessModal(scanMode, userDisplay.nama, userDisplay.kelasJabatan, `Tercatat ${modeLabel} pukul ${waktuScanAktual} WIB`);
+    
       const logId = Date.now() + "_" + Math.random().toString(36).slice(2, 6);
-      prependHistory(timeNow, `ID: ${cleanCode}`, `Absen ${modeLabel} • ${sourceLabel} • Mengirim...`, true, logId);
-
-      // Antrean FIFO agar 1–5 scanner yang memindai berurutan/bersamaan tetap diproses rapi satu per satu
+      prependHistory(waktuScanAktual, userDisplay.displayTitle, `Absen ${modeLabel} • ${sourceLabel}`, true, logId);
+    
       syncQueue.push({
         logId,
         code: cleanCode,
         mode: scanMode,
         modeLabel,
         sourceLabel,
-        timeNow,
+        waktuScan: waktuScanAktual,
         gasUrl
       });
       updateSyncBadge();
       processSyncQueue();
-
+    
       lastScannedCode = cleanCode;
       lastScannedTime = Date.now();
     }
 
-    async function processSyncQueue() {
-      if (isSyncWorkerRunning || syncQueue.length === 0) return;
-      isSyncWorkerRunning = true;
-
-      while (syncQueue.length > 0) {
-        const job = syncQueue[0];
+    let activeSyncWorkers = 0;
+    const MAX_PARALLEL_WORKERS = 3;
+    
+    function processSyncQueue() {
+      while (activeSyncWorkers < MAX_PARALLEL_WORKERS && syncQueue.length > 0) {
+        const job = syncQueue.shift();
+        activeSyncWorkers++;
         updateSyncBadge();
-
-        try {
-          const response = await fetch(job.gasUrl, {
-            method: "POST",
-            redirect: "follow",
-            cache: "no-store",
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify({
-              idUser: job.code,
-              mode: job.mode,
-              metode: job.sourceLabel || "Scanner USB/Wireless"
-            })
+    
+        fetch(job.gasUrl, {
+          method: "POST",
+          redirect: "follow",
+          cache: "no-store",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            idUser: job.code,
+            mode: job.mode,
+            metode: job.sourceLabel || "Scanner USB/Wireless",
+            waktuOverride: job.waktuScan
+          })
+        })
+          .then(response => response.json())
+          .then(res => {
+            if (res.success) {
+              const namaLengkap = res.data ? `${res.data.nama} (${res.data.kelasJabatan})` : job.code;
+              const fullMsg = res.message || `Absen ${job.modeLabel} tersimpan (${job.waktuScan})`;
+              updateHistoryItem(job.logId, namaLengkap, fullMsg, true);
+              showResult("success", `TERSIMPAN • ${job.modeLabel}`, namaLengkap, fullMsg);
+            } else {
+              const lowerMsg = String(res.message || "").toLowerCase();
+              if (!lowerMsg.includes("sudah") && !lowerMsg.includes("telah")) {
+                unmarkAttendedToday(job.code, job.mode);
+              }
+              playBeep(false);
+              const errMsg = res.message || "Kartu tidak terdaftar di database.";
+              updateHistoryItem(job.logId, `Gagal: ${job.code}`, errMsg, false);
+              showResult("error", "DITOLAK SERVER", resolveUserDisplay(job.code).displayTitle, errMsg);
+              showErrorModal(resolveUserDisplay(job.code).displayTitle, errMsg);
+            }
+          })
+          .catch(() => {
+            // Kembalikan ke antrean jika koneksi terputus sementara agar tidak hilang
+            syncQueue.unshift(job);
+          })
+          .finally(() => {
+            activeSyncWorkers--;
+            updateSyncBadge();
+            if (syncQueue.length > 0) {
+              setTimeout(processSyncQueue, 150);
+            } else if (activeSyncWorkers === 0) {
+              fetchLiveAttendanceFeed(false);
+            }
           });
-
-          const res = await response.json();
-
-          if (res.success) {
-            const nama = res.data ? `${res.data.nama} (${res.data.kelasJabatan})` : job.code;
-            const fullMsg = res.message || `Absen ${job.modeLabel} tersimpan (${job.timeNow})`;
-            updateHistoryItem(job.logId, nama, fullMsg, true);
-            const currentTitle = document.getElementById("resultTitle").textContent;
-            if (currentTitle === `ID: ${job.code}`) {
-              showResult("success", `TERSIMPAN • ${job.modeLabel}`, nama, fullMsg);
-            }
-          } else {
-            const lowerMsg = String(res.message || "").toLowerCase();
-            if (!lowerMsg.includes("sudah") && !lowerMsg.includes("telah")) {
-              unmarkAttendedToday(job.code, job.mode);
-            }
-            playBeep(false);
-            updateHistoryItem(job.logId, `Gagal: ${job.code}`, res.message || "Kartu tidak terdaftar", false);
-            showResult("error", "DITOLAK SERVER", `Kode: ${job.code}`, res.message || "Kartu tidak terdaftar di database.");
-          }
-        } catch (err) {
-          unmarkAttendedToday(job.code, job.mode);
-          updateHistoryItem(job.logId, `Gagal Koneksi: ${job.code}`, "Gagal terhubung ke Spreadsheet", false);
-        }
-
-        syncQueue.shift();
-        updateSyncBadge();
       }
-
-      isSyncWorkerRunning = false;
     }
-
-    function showSuccessModal(mode, namaUser, detailText) {
+    function showSuccessModal(mode, namaUser, kelasJabatan, detailText) {
       const overlay = document.getElementById("notifOverlay");
       const card = document.getElementById("notifCard");
       const circle = document.getElementById("notifIconCircle");
@@ -985,11 +1043,11 @@
       const badge = document.getElementById("notifBadge");
       const nameEl = document.getElementById("notifName");
       const detailEl = document.getElementById("notifDetail");
-
+    
       const isLate = String(detailText).toLowerCase().includes("terlambat");
-      nameEl.textContent = namaUser;
+      nameEl.innerHTML = `${namaUser}<span class="block text-sm font-bold text-emerald-400 mt-1">${kelasJabatan || ""}</span>`;
       detailEl.textContent = detailText;
-
+    
       if (mode === "OUT") {
         card.className = "bg-slate-900 border-2 border-blue-500 rounded-3xl max-w-sm w-full p-7 text-center shadow-2xl space-y-4 transform transition-all scale-100";
         circle.className = "w-20 h-20 mx-auto rounded-full bg-blue-500 text-white flex items-center justify-center text-4xl shadow-lg shadow-blue-500/30";
@@ -1001,7 +1059,7 @@
         circle.className = "w-20 h-20 mx-auto rounded-full bg-amber-500 text-slate-950 flex items-center justify-center text-4xl shadow-lg shadow-amber-500/30";
         icon.className = "fa-solid fa-clock";
         badge.className = "inline-block px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-300";
-        badge.textContent = "ABSEN MASUK BERHASIL (TERLAMBAT)";
+        badge.textContent = "ABSEN MASUK (TERLAMBAT)";
       } else {
         card.className = "bg-slate-900 border-2 border-emerald-500 rounded-3xl max-w-sm w-full p-7 text-center shadow-2xl space-y-4 transform transition-all scale-100";
         circle.className = "w-20 h-20 mx-auto rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-4xl shadow-lg shadow-emerald-500/30";
@@ -1009,14 +1067,14 @@
         badge.className = "inline-block px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-emerald-500/20 text-emerald-300";
         badge.textContent = "ABSEN MASUK BERHASIL";
       }
-
+    
       overlay.classList.remove("hidden");
       overlay.classList.add("flex");
-
+    
       if (notifTimeout) clearTimeout(notifTimeout);
       notifTimeout = setTimeout(() => {
         hideNotifOverlay();
-      }, 900);
+      }, 850);
     }
 
     function showErrorModal(code, errorMsg) {
@@ -1180,11 +1238,12 @@
       } catch (e) {}
     }
 
-    function mergeSpreadsheetLiveFeed(serverRows) {
+function mergeSpreadsheetLiveFeed(serverRows) {
       syncLocalLockWithSpreadsheet(serverRows);
 
       const serverKeys = new Set();
       const updatedServerLogs = [];
+      const isInitialLoad = knownRowKeys.size === 0;
 
       serverRows.forEach(row => {
         const idUser = String(row.idUser || row.nisNip || row.kode || "").trim();
@@ -1194,48 +1253,69 @@
         const jamPulang = String(row.jamPulang || "").trim();
         const status = String(row.status || "Hadir").trim();
         const metode = String(row.metode || "").trim();
+        const keterangan = String(row.keterangan || "").trim();
+        const titleDisplay = kelasJabatan ? `${nama} (${kelasJabatan})` : nama;
 
-        if (jamMasuk && jamMasuk !== "-") {
-          const keyIn = `${idUser}_IN_${jamMasuk}`;
+        // 1. Entri Absen Masuk (atau status Izin/Sakit/Dinas Luar tanpa jam masuk)
+        if ((jamMasuk && jamMasuk !== "-") || ["Izin", "Sakit", "Dinas Luar"].includes(status)) {
+          const waktuIn = (jamMasuk && jamMasuk !== "-") ? jamMasuk : status;
+          const keyIn = `${idUser}_IN_${waktuIn}_${status}`;
           serverKeys.add(keyIn);
           const isBrandNew = !knownRowKeys.has(keyIn);
           if (isBrandNew) knownRowKeys.add(keyIn);
 
-          updatedServerLogs.unshift({
+          const detailPartsIn = [`Masuk • ${status}`];
+          if (metode && metode !== "-") detailPartsIn.push(metode);
+          if (keterangan && keterangan !== "-" && (!jamPulang || jamPulang === "-")) {
+            detailPartsIn.push(keterangan);
+          }
+
+          updatedServerLogs.push({
             id: keyIn,
             rawCode: idUser,
             mode: "IN",
-            time: jamMasuk,
-            title: kelasJabatan ? `${nama} (${kelasJabatan})` : nama,
-            detail: `Masuk • ${status}${metode ? ' • ' + metode : ''}`,
+            sortTime: (jamMasuk && jamMasuk !== "-") ? jamMasuk : "00:00",
+            time: waktuIn,
+            title: titleDisplay,
+            detail: detailPartsIn.join(" • "),
             ok: true,
-            statusLabel: "MASUK",
-            isNew: isBrandNew
+            statusLabel: ["Izin", "Sakit", "Dinas Luar"].includes(status) ? status.toUpperCase() : "MASUK",
+            isNew: isBrandNew && !isInitialLoad
           });
         }
 
+        // 2. Entri Absen Pulang (termasuk Pulang Serentak / Darurat Massal)
         if (jamPulang && jamPulang !== "-") {
           const keyOut = `${idUser}_OUT_${jamPulang}`;
           serverKeys.add(keyOut);
           const isBrandNew = !knownRowKeys.has(keyOut);
           if (isBrandNew) knownRowKeys.add(keyOut);
 
-          updatedServerLogs.unshift({
+          const isDarurat = metode.toLowerCase().includes("darurat") || metode.toLowerCase().includes("massal");
+          const detailPartsOut = [isDarurat ? "Pulang Serentak" : "Pulang • Tercatat"];
+          if (metode && metode !== "-") detailPartsOut.push(metode);
+          if (keterangan && keterangan !== "-") detailPartsOut.push(keterangan);
+
+          updatedServerLogs.push({
             id: keyOut,
             rawCode: idUser,
             mode: "OUT",
+            sortTime: jamPulang,
             time: jamPulang,
-            title: kelasJabatan ? `${nama} (${kelasJabatan})` : nama,
-            detail: `Pulang • Tercatat${metode ? ' • ' + metode : ''}`,
+            title: titleDisplay,
+            detail: detailPartsOut.join(" • "),
             ok: true,
-            statusLabel: "PULANG",
-            isNew: isBrandNew
+            statusLabel: isDarurat ? "PULANG MASSAL" : "PULANG",
+            isNew: isBrandNew && !isInitialLoad
           });
         }
       });
 
+      // Urutkan berdasarkan jam terbaru di paling atas agar log pulang serentak langsung muncul di baris atas
+      updatedServerLogs.sort((a, b) => String(b.sortTime).localeCompare(String(a.sortTime)));
+
       const pendingOptimistic = sessionLogs.filter(item => item.isOptimistic && syncQueue.length > 0);
-      sessionLogs = [...pendingOptimistic, ...updatedServerLogs].slice(0, 50);
+      sessionLogs = [...pendingOptimistic, ...updatedServerLogs].slice(0, 60);
 
       knownRowKeys.forEach(k => {
         if (!serverKeys.has(k)) knownRowKeys.delete(k);
