@@ -31,6 +31,14 @@
     .new-live-row {
       animation: rowSlideIn 0.65s ease-out forwards;
     }
+    @keyframes shakeError {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-6px); }
+      40%, 80% { transform: translateX(6px); }
+    }
+    .shake-alert {
+      animation: shakeError 0.35s ease-in-out;
+    }
   </style>
 </head>
 <body class="bg-slate-950 text-white min-h-screen flex flex-col justify-between">
@@ -95,10 +103,10 @@
     <!-- Baris 2: HANYA 2 MODE SCANNER (1. Kamera Live | 2. Multi-Scanner) -->
     <div class="bg-slate-900 p-1.5 rounded-2xl border border-slate-800 grid grid-cols-2 gap-2">
       <button type="button" id="btnDeviceCamera" onclick="setScannerDeviceMode('CAMERA')" class="py-2.5 px-3 rounded-xl font-extrabold text-xs sm:text-sm bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition flex items-center justify-center gap-2">
-        <i class="fa-solid fa-camera"></i> 1. Kamera Live
+        <i class="fa-solid fa-camera"></i> Kamera Live
       </button>
       <button type="button" id="btnDeviceMultiScanner" onclick="setScannerDeviceMode('MULTI_SCANNER')" class="py-2.5 px-3 rounded-xl font-extrabold text-xs sm:text-sm text-slate-400 hover:text-white transition flex items-center justify-center gap-2">
-        <i class="fa-solid fa-barcode"></i> 2. Multi-Scanner (2+ Alat)
+        <i class="fa-solid fa-barcode"></i> Multi-Scanner
       </button>
     </div>
 
@@ -244,7 +252,7 @@
 
   </main>
 
-  <!-- Pop-up Notifikasi Konfirmasi Absen Masuk / Terlambat / Pulang Berhasil -->
+  <!-- Pop-up Notifikasi Konfirmasi Absen Masuk / Terlambat / Pulang Berhasil / Gagal -->
   <div id="notifOverlay" onclick="hideNotifOverlay()" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 hidden items-center justify-center p-6 cursor-pointer transition-opacity">
     <div id="notifCard" class="bg-slate-900 border-2 border-emerald-500 rounded-3xl max-w-sm w-full p-7 text-center shadow-2xl space-y-4 transform transition-all scale-100">
       <div id="notifIconCircle" class="w-20 h-20 mx-auto rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-4xl shadow-lg">
@@ -362,6 +370,7 @@
     let knownRowKeys = new Set();
     let livePollTimer = null;
     let isFetchingLiveFeed = false;
+    let hasInitialFeedLoaded = false;
 
     // Buffer khusus 2+ scanner USB / Wireless
     let hwScanBuffer = "";
@@ -432,7 +441,6 @@
         const isTypingInMulti = activeEl && activeEl.id === "multiScannerInput";
 
         const now = Date.now();
-        // Jika 2 scanner mengirim data berurutan dengan jeda > 85ms, pisah otomatis menjadi 2 transaksi berbeda
         if (hwScanBuffer.length > 0 && (now - hwLastKeyTime) > 85) {
           flushHardwareScannerBuffer("Multi-Scanner");
         }
@@ -531,31 +539,48 @@
       }
     }
 
+    function resolveCanonicalCode(code) {
+      const raw = String(code || "").trim().toUpperCase();
+      if (!raw) return "";
+      const found = localDirectoryMap[raw];
+      return found && found.id ? String(found.id).trim().toUpperCase() : raw;
+    }
+
     function hasAttendedToday(code, mode) {
-      const normalizedCode = String(code || "").trim().toUpperCase();
+      const rawKey = String(code || "").trim().toUpperCase();
+      const canonicalKey = resolveCanonicalCode(code);
       const records = getDailyAttendanceRecord();
-      return Boolean(records[normalizedCode] && records[normalizedCode][mode]);
+      return Boolean(
+        (records[rawKey] && records[rawKey][mode]) ||
+        (records[canonicalKey] && records[canonicalKey][mode])
+      );
     }
 
     function markAttendedToday(code, mode, infoText) {
-      const normalizedCode = String(code || "").trim().toUpperCase();
+      const rawKey = String(code || "").trim().toUpperCase();
+      const canonicalKey = resolveCanonicalCode(code);
       const records = getDailyAttendanceRecord();
-      if (!records[normalizedCode]) records[normalizedCode] = {};
-      records[normalizedCode][mode] = infoText || new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+      const val = infoText || new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+      if (!records[rawKey]) records[rawKey] = {};
+      records[rawKey][mode] = val;
+      if (canonicalKey && canonicalKey !== rawKey) {
+        if (!records[canonicalKey]) records[canonicalKey] = {};
+        records[canonicalKey][mode] = val;
+      }
       try {
         localStorage.setItem(getTodayDateKey(), JSON.stringify(records));
       } catch (e) {}
     }
 
     function unmarkAttendedToday(code, mode) {
-      const normalizedCode = String(code || "").trim().toUpperCase();
+      const rawKey = String(code || "").trim().toUpperCase();
+      const canonicalKey = resolveCanonicalCode(code);
       const records = getDailyAttendanceRecord();
-      if (records[normalizedCode] && records[normalizedCode][mode]) {
-        delete records[normalizedCode][mode];
-        try {
-          localStorage.setItem(getTodayDateKey(), JSON.stringify(records));
-        } catch (e) {}
-      }
+      if (records[rawKey] && records[rawKey][mode]) delete records[rawKey][mode];
+      if (canonicalKey && records[canonicalKey] && records[canonicalKey][mode]) delete records[canonicalKey][mode];
+      try {
+        localStorage.setItem(getTodayDateKey(), JSON.stringify(records));
+      } catch (e) {}
     }
 
     if ("BarcodeDetector" in window) {
@@ -573,7 +598,6 @@
       evaluateAutoScanMode();
       setInterval(evaluateAutoScanMode, 10000);
 
-      // Jalankan Auto-Refresh Live Feed langsung saat halaman dibuka
       startLiveFeedPolling();
 
       const savedDeviceMode = localStorage.getItem(DEVICE_MODE_KEY) || "CAMERA";
@@ -1034,6 +1058,18 @@
       }
     }
 
+    function triggerRejectFeedback(badgeTitle, idTampil, reasonMsg, customOverlayTitle = "ABSENSI GAGAL") {
+      playBeep(false);
+      showResult("error", badgeTitle, idTampil, reasonMsg);
+      showErrorModal(idTampil, reasonMsg, customOverlayTitle);
+      const card = document.getElementById("resultCard");
+      if (card) {
+        card.classList.remove("shake-alert");
+        void card.offsetWidth;
+        card.classList.add("shake-alert");
+      }
+    }
+
     function submitScanEntry(code, sourceLabel = "Kamera Live") {
       const cleanCode = String(code || "").trim();
       if (!cleanCode) return;
@@ -1041,6 +1077,9 @@
       const modeLabel = scanMode === "IN" ? "MASUK" : "PULANG";
       const userDisplay = resolveUserDisplay(cleanCode);
       const idTampil = String(userDisplay.id || cleanCode).trim();
+      const namaAtauId = userDisplay.nama && !userDisplay.nama.startsWith("Peserta (")
+        ? `${userDisplay.nama} (${idTampil})`
+        : idTampil;
 
       const nowObj = new Date();
       const hh = String(nowObj.getHours()).padStart(2, "0");
@@ -1051,11 +1090,19 @@
         updateScannerLaneDisplay(idTampil, waktuScanAktual);
       }
 
+      // 1. VALIDASI INSTAN: Tolak Absen Pulang jika belum tercatat Absen Masuk hari ini
+      if (scanMode === "OUT" && hasInitialFeedLoaded && !hasAttendedToday(cleanCode, "IN")) {
+        const notInMsg = `${namaAtauId} belum melakukan Absen Masuk hari ini. Silakan Absen Masuk terlebih dahulu.`;
+        triggerRejectFeedback("BELUM ABSEN MASUK", idTampil, notInMsg, "PULANG DITOLAK • BELUM MASUK");
+        lastScannedCode = cleanCode;
+        lastScannedTime = Date.now();
+        return;
+      }
+
+      // 2. VALIDASI INSTAN: Tolak scan ganda pada mode yang sama hari ini
       if (hasAttendedToday(cleanCode, scanMode)) {
-        playBeep(false);
-        const alreadyMsg = `Sudah melakukan Absen ${modeLabel} hari ini.`;
-        showResult("error", `SUDAH ABSEN ${modeLabel}`, idTampil, alreadyMsg);
-        showErrorModal(idTampil, alreadyMsg);
+        const alreadyMsg = `${namaAtauId} sudah melakukan Absen ${modeLabel} hari ini.`;
+        triggerRejectFeedback(`SUDAH ABSEN ${modeLabel}`, idTampil, alreadyMsg, `SUDAH ABSEN ${modeLabel}`);
         lastScannedCode = cleanCode;
         lastScannedTime = Date.now();
         return;
@@ -1169,14 +1216,20 @@
               );
             } else {
               const lowerMsg = String(res.message || "").toLowerCase();
+              const isBelumMasuk = lowerMsg.includes("belum") && lowerMsg.includes("masuk");
               if (!lowerMsg.includes("sudah") && !lowerMsg.includes("telah")) {
                 unmarkAttendedToday(job.code, job.mode);
               }
-              playBeep(false);
+              if (isBelumMasuk) {
+                unmarkAttendedToday(job.code, "IN");
+              }
+
               const errMsg = res.message || "Kartu tidak terdaftar di database.";
-              updateHistoryItem(job.logId, `Gagal: ${job.code}`, errMsg, false, "Gagal");
-              showResult("error", "DITOLAK SERVER", job.code, errMsg);
-              showErrorModal(job.code, errMsg);
+              const badgeErr = isBelumMasuk ? "BELUM ABSEN MASUK" : "DITOLAK SERVER";
+              const modalErrTitle = isBelumMasuk ? "PULANG DITOLAK • BELUM MASUK" : "ABSENSI GAGAL";
+
+              updateHistoryItem(job.logId, `Gagal: ${job.code}`, errMsg, false, isBelumMasuk ? "Belum Masuk" : "Gagal");
+              triggerRejectFeedback(badgeErr, job.code, errMsg, modalErrTitle);
             }
           })
           .catch(() => {
@@ -1247,7 +1300,7 @@
       }, isLate ? 1100 : 750);
     }
 
-    function showErrorModal(code, errorMsg) {
+    function showErrorModal(code, errorMsg, customBadgeTitle = "ABSENSI GAGAL") {
       const overlay = document.getElementById("notifOverlay");
       const card = document.getElementById("notifCard");
       const circle = document.getElementById("notifIconCircle");
@@ -1261,9 +1314,9 @@
 
       card.className = "bg-slate-900 border-2 border-rose-500 rounded-3xl max-w-sm w-full p-7 text-center shadow-2xl space-y-4 transform transition-all scale-100";
       circle.className = "w-20 h-20 mx-auto rounded-full bg-rose-500 text-white flex items-center justify-center text-4xl shadow-lg shadow-rose-500/30";
-      icon.className = "fa-solid fa-xmark";
+      icon.className = "fa-solid fa-triangle-exclamation";
       badge.className = "inline-block px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-rose-500/20 text-rose-300";
-      badge.textContent = "ABSENSI GAGAL";
+      badge.textContent = customBadgeTitle;
       document.getElementById("notifName").textContent = String(code || "").trim();
       document.getElementById("notifDetail").textContent = errorMsg;
 
@@ -1273,7 +1326,7 @@
       if (notifTimeout) clearTimeout(notifTimeout);
       notifTimeout = setTimeout(() => {
         hideNotifOverlay();
-      }, 1300);
+      }, 1500);
     }
 
     function hideNotifOverlay() {
@@ -1305,10 +1358,10 @@
         icon.innerHTML = '<i class="fa-solid fa-circle-check"></i>';
         badge.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300";
       } else if (type === "error") {
-        card.className = "bg-rose-950/60 rounded-2xl border border-rose-500/60 p-3.5 transition-all";
+        card.className = "bg-rose-950/75 rounded-2xl border-2 border-rose-500 p-3.5 transition-all";
         icon.className = "w-11 h-11 rounded-xl bg-rose-500 text-white flex items-center justify-center text-lg shrink-0";
         icon.innerHTML = '<i class="fa-solid fa-circle-xmark"></i>';
-        badge.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300";
+        badge.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-500/25 text-rose-200";
       } else {
         card.className = "bg-slate-900 rounded-2xl border border-blue-500/50 p-3.5 transition-all";
         icon.className = "w-11 h-11 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center text-lg shrink-0";
@@ -1381,6 +1434,7 @@
             todayScheduleConfig = Object.assign(todayScheduleConfig, res.schedule);
             evaluateAutoScanMode();
           }
+          hasInitialFeedLoaded = true;
           mergeSpreadsheetLiveFeed(res.data);
           const nowStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
           if (updEl) updEl.textContent = `Live • ${nowStr}`;
@@ -1407,10 +1461,12 @@
         if (!idUser) return;
         const jamMasuk = String(row.jamMasuk || "").trim();
         const jamPulang = String(row.jamPulang || "").trim();
+        const status = String(row.status || "").trim();
 
-        if (jamMasuk && jamMasuk !== "-") {
+        const hasInRecord = (jamMasuk && jamMasuk !== "-") || ["Hadir", "Terlambat", "Izin", "Sakit", "Dinas Luar"].includes(status);
+        if (hasInRecord) {
           if (!freshRecords[idUser]) freshRecords[idUser] = {};
-          freshRecords[idUser]["IN"] = jamMasuk;
+          freshRecords[idUser]["IN"] = (jamMasuk && jamMasuk !== "-") ? jamMasuk : status;
         }
         if (jamPulang && jamPulang !== "-") {
           if (!freshRecords[idUser]) freshRecords[idUser] = {};
