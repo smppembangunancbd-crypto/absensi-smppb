@@ -1766,11 +1766,11 @@
         if (!document.hidden && !isSyncBatchRunning && syncQueue.length === 0) {
           await fetchLiveAttendanceFeed(false);
         }
-        const nextDelay = document.hidden ? 8000 : 1500;
+        const nextDelay = document.hidden ? 8000 : 4000;
         livePollTimer = setTimeout(runLoop, nextDelay);
       };
 
-      livePollTimer = setTimeout(runLoop, 1500);
+      livePollTimer = setTimeout(runLoop, 4000);
     }
 
     document.addEventListener("visibilitychange", () => {
@@ -1834,7 +1834,7 @@
       liveFetchController = new AbortController();
       const abortTimer = setTimeout(() => {
         try { liveFetchController.abort(); } catch (e) {}
-      }, 15000);
+      }, 25000);
 
       const icon = document.getElementById("liveRefreshIcon");
       if (icon && isManual) icon.classList.add("fa-spin");
