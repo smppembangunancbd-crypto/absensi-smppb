@@ -581,18 +581,26 @@
     }
 
     function saveDirectoryToCache(dirArray) {
-      if (!Array.isArray(dirArray)) return;
+      if (!Array.isArray(dirArray) || dirArray.length === 0) return;
       const map = {};
       dirArray.forEach(item => {
-        const idKey = String(item.id || "").trim().toUpperCase();
-        const qrKey = String(item.qrCode || item.id || "").trim().toUpperCase();
+        const idRaw = String(item.id || "").trim();
+        const qrRaw = String(item.qrCode || item.id || "").trim();
         const infoObj = {
-          id: item.id,
-          nama: item.nama || idKey,
-          kelasJabatan: item.info || ""
+          id: idRaw,
+          nama: item.nama || idRaw,
+          kelasJabatan: item.info || item.kelasJabatan || ""
         };
-        if (idKey) map[idKey] = infoObj;
-        if (qrKey) map[qrKey] = infoObj;
+        [idRaw, qrRaw].forEach(rawKey => {
+          if (!rawKey) return;
+          const upper = rawKey.toUpperCase();
+          map[upper] = infoObj;
+          // Simpan juga versi tanpa nol di depan (jika kode numerik)
+          const noLeadingZero = upper.replace(/^0+/, "");
+          if (noLeadingZero && noLeadingZero !== upper) {
+            map[noLeadingZero] = infoObj;
+          }
+        });
       });
       localDirectoryMap = map;
       try {
@@ -602,7 +610,8 @@
 
     function resolveUserDisplay(code) {
       const key = String(code || "").trim().toUpperCase();
-      const found = localDirectoryMap[key];
+      const altKey = key.replace(/^0+/, "");
+      const found = localDirectoryMap[key] || (altKey ? localDirectoryMap[altKey] : null);
       if (found) {
         return {
           foundInCache: true,
@@ -613,9 +622,9 @@
       }
       return {
         foundInCache: false,
-        nama: "Peserta Terdeteksi",
-        kelasJabatan: "Menyelaraskan data...",
-        displayTitle: "Peserta Terdeteksi"
+        nama: `ID ${key}`,
+        kelasJabatan: "Memuat nama dari server...",
+        displayTitle: `ID ${key}`
       };
     }
     
@@ -731,7 +740,7 @@
               e.preventDefault();
               manualInput.value = "";
               const userDisp = resolveUserDisplay(val);
-              updateHwSourceLabel(`Scanner/Input • ${userDisp.nama}`);
+              updateHwSourceLabel(`Scanner • ${userDisp.nama}`);
               processRawScannerPayload(val, "Scanner USB/Wireless");
             }
           }
@@ -749,7 +758,7 @@
                 updateHwSourceLabel(`Scanner Auto • ${userDisp.nama}`);
                 processRawScannerPayload(finalVal, "Scanner USB/Wireless");
               }
-            }, 110);
+            }, 45);
           }
         });
 
@@ -782,13 +791,12 @@
         }
 
         const now = Date.now();
-        if (hwScanBuffer.length > 0 && (now - hwLastKeyTime) > 140) {
+        if (hwScanBuffer.length > 0 && (now - hwLastKeyTime) > 100) {
           flushHardwareScannerBuffer("Scanner USB/Wireless");
         }
 
         if (e.key === "Enter" || e.key === "Tab") {
           if (isTypingInManual) return;
-
           if (hwScanBuffer.trim().length >= 3) {
             e.preventDefault();
             flushHardwareScannerBuffer("Scanner USB/Wireless");
@@ -801,7 +809,6 @@
         if (e.key.length === 1 && !isTypingInManual) {
           hwScanBuffer += e.key;
           hwLastKeyTime = now;
-
           if (hwFlushTimer) clearTimeout(hwFlushTimer);
           hwFlushTimer = setTimeout(function() {
             if (hwScanBuffer.trim().length >= 4) {
@@ -809,7 +816,7 @@
             } else {
               hwScanBuffer = "";
             }
-          }, 110);
+          }, 45);
         }
       });
     }
@@ -1272,58 +1279,49 @@
       const video = document.getElementById("videoPreview");
       const canvas = document.getElementById("scanCanvas");
       const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      let frameCount = 0;
+      let lastFrameTime = 0;
 
-      async function tick() {
-        if (!videoStream || video.readyState < 2) {
-          scanLoopId = requestAnimationFrame(tick);
-          return;
-        }
+      async function tick(now) {
+        if (!videoStream) return;
+        if (video.readyState >= 2 && (now - lastFrameTime) >= 80) {
+          lastFrameTime = now;
+          let detectedValue = "";
 
-        frameCount++;
-        let detectedValue = "";
-
-        try {
-          if (nativeDetector) {
-            const barcodes = await nativeDetector.detect(video);
-            if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
-              detectedValue = barcodes[0].rawValue;
+          try {
+            if (nativeDetector) {
+              const barcodes = await nativeDetector.detect(video);
+              if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+                detectedValue = barcodes[0].rawValue;
+              }
             }
-          }
 
-          if (!detectedValue && typeof jsQR !== "undefined") {
-            const vw = video.videoWidth;
-            const vh = video.videoHeight;
-            if (vw > 0 && vh > 0) {
-              const useFullFrame = (frameCount % 2 === 0);
-              const targetSize = 400;
-              canvas.width = targetSize;
-              canvas.height = targetSize;
-
-              if (useFullFrame) {
-                ctx.drawImage(video, 0, 0, vw, vh, 0, 0, targetSize, targetSize);
-              } else {
-                const cropSize = Math.min(vw, vh) * 0.80;
+            if (!detectedValue && typeof jsQR !== "undefined") {
+              const vw = video.videoWidth;
+              const vh = video.videoHeight;
+              if (vw > 0 && vh > 0) {
+                const targetSize = 320;
+                canvas.width = targetSize;
+                canvas.height = targetSize;
+                const cropSize = Math.min(vw, vh) * 0.82;
                 const sx = (vw - cropSize) / 2;
                 const sy = (vh - cropSize) / 2;
                 ctx.drawImage(video, sx, sy, cropSize, cropSize, 0, 0, targetSize, targetSize);
-              }
 
-              const imageData = ctx.getImageData(0, 0, targetSize, targetSize);
-              const codeObj = jsQR(imageData.data, targetSize, targetSize, {
-                inversionAttempts: "attemptBoth"
-              });
-
-              if (codeObj && codeObj.data) {
-                detectedValue = codeObj.data;
+                const imageData = ctx.getImageData(0, 0, targetSize, targetSize);
+                const codeObj = jsQR(imageData.data, targetSize, targetSize, {
+                  inversionAttempts: "dontInvert"
+                });
+                if (codeObj && codeObj.data) {
+                  detectedValue = codeObj.data;
+                }
               }
             }
-          }
 
-          if (detectedValue) {
-            handleDetectedCode(detectedValue, "Kamera Live");
-          }
-        } catch (e) {}
+            if (detectedValue) {
+              handleDetectedCode(detectedValue, "Kamera Live");
+            }
+          } catch (e) {}
+        }
 
         scanLoopId = requestAnimationFrame(tick);
       }
@@ -1585,7 +1583,7 @@
       }
     }
 
-    function showSuccessModal(mode, namaUser, kelasJabatan, detailText) {
+    function showSuccessModal(mode, namaUser, kelasJabatan, detailText, customDurationMs = 1300) {
       const overlay = document.getElementById("notifOverlay");
       const card = document.getElementById("notifCard");
       const circle = document.getElementById("notifIconCircle");
@@ -1622,9 +1620,10 @@
       overlay.classList.add("flex");
 
       if (notifTimeout) clearTimeout(notifTimeout);
+      const safeDuration = Number(customDurationMs) > 0 ? Number(customDurationMs) : 1300;
       notifTimeout = setTimeout(() => {
         hideNotifOverlay();
-      }, customDurationMs);
+      }, safeDuration);
     }
 
     function showErrorModal(displayTitle, errorMsg) {
@@ -1693,13 +1692,13 @@
       if (livePollTimer) clearTimeout(livePollTimer);
 
       const runLoop = async () => {
-        if (!document.hidden && activeSyncWorkers === 0) {
+        if (!document.hidden && activeSyncWorkers === 0 && syncQueue.length === 0) {
           await fetchLiveAttendanceFeed(false);
         }
-        livePollTimer = setTimeout(runLoop, 2500);
+        livePollTimer = setTimeout(runLoop, 8000);
       };
 
-      runLoop();
+      livePollTimer = setTimeout(runLoop, 8000);
     }
 
     document.addEventListener("visibilitychange", () => {
