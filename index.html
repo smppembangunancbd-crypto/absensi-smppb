@@ -494,7 +494,7 @@
       const pulangBase = timeToMinutes(todayScheduleConfig.jamPulang || "14:00");
 
       const bukaMasukMinutes = Math.max(0, masukBase - 120);
-      const bukaPulangMinutes = Math.max(bukaMasukMinutes + 60, pulangBase - 120);
+      const bukaPulangMinutes = Math.max(bukaMasukMinutes + 60, pulangBase - 300);
 
       const infoEl = document.getElementById("scheduleInfoText");
       if (infoEl) {
