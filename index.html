@@ -1739,7 +1739,19 @@
       }
 
       const gasUrl = getGasUrl();
-      if (!gasUrl || !gasUrl.startsWith("http")) return;
+      if (!gasUrl || !gasUrl.startsWith("http")) {
+        if (updEl) updEl.textContent = "URL GAS belum diisi";
+        if (dot) dot.className = "w-2 h-2 rounded-full bg-amber-400";
+        return;
+      }
+
+      // Pastikan URL berakhiran /exec (bukan /dev)
+      if (gasUrl.includes("/dev")) {
+        if (updEl) updEl.textContent = "Gunakan link /exec (bukan /dev)";
+        if (dot) dot.className = "w-2 h-2 rounded-full bg-rose-500";
+        return;
+      }
+
       if (isFetchingLiveFeed && !isManual) return;
 
       isFetchingLiveFeed = true;
@@ -1762,12 +1774,21 @@
         try {
           res = JSON.parse(rawText);
         } catch (parseErr) {
-          if (updEl) updEl.textContent = "Perlu Deploy Ulang GAS";
+          // Terjadi jika doGet(e) membalas halaman HTML/Login Google bukan JSON
+          if (updEl) updEl.textContent = "GAS balas HTML (Cek doGet & Akses Anyone)";
           if (dot) dot.className = "w-2 h-2 rounded-full bg-rose-500";
           return;
         }
 
-        if (res && res.success && Array.isArray(res.data)) {
+        const rowsArray = Array.isArray(res?.data)
+          ? res.data
+          : Array.isArray(res?.rows)
+            ? res.rows
+            : Array.isArray(res?.feed)
+              ? res.feed
+              : null;
+
+        if (res && res.success && rowsArray) {
           markConnectionHealthy();
           if (syncQueue.length > 0 && activeSyncWorkers === 0) {
             processSyncQueue();
@@ -1780,13 +1801,13 @@
             evaluateAutoScanMode();
           }
           if (syncQueue.length === 0 && activeSyncWorkers === 0) {
-            mergeSpreadsheetLiveFeed(res.data);
+            mergeSpreadsheetLiveFeed(rowsArray);
           }
           const nowStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-          if (updEl) updEl.textContent = `Live • ${nowStr}`;
+          if (updEl) updEl.textContent = `Terhubung • ${nowStr}`;
           if (dot) dot.className = "w-2 h-2 rounded-full bg-emerald-400 animate-pulse";
         } else {
-          if (updEl) updEl.textContent = "Gagal memuat feed";
+          if (updEl) updEl.textContent = res?.message || "Format JSON tidak sesuai";
           if (dot) dot.className = "w-2 h-2 rounded-full bg-amber-400";
         }
       } catch (e) {
@@ -1795,8 +1816,8 @@
           if (updEl) updEl.textContent = "Offline";
           if (dot) dot.className = "w-2 h-2 rounded-full bg-rose-500";
         } else {
-          if (updEl) updEl.textContent = "Menghubungkan ulang...";
-          if (dot) dot.className = "w-2 h-2 rounded-full bg-amber-400";
+          if (updEl) updEl.textContent = "CORS / URL GAS tidak terjangkau";
+          if (dot) dot.className = "w-2 h-2 rounded-full bg-rose-500";
         }
       } finally {
         isFetchingLiveFeed = false;
