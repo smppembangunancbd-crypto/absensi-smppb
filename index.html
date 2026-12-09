@@ -302,6 +302,50 @@
       jamPulang: "14:00",
       statusHari: "Aktif"
     };
+
+    // Jika memakai Supabase, tambahkan SUPABASE_URL & SUPABASE_ANON_KEY tepat di bawahnya:
+    const SUPABASE_URL = "https://auaerziiutxpyogtvogb.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_X9aisTQPued7SWx1NcWx7g_dzCGXCu3";
+
+    async function kirimSatuJobKeSupabase(job) {
+      const baseUrl = `${SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/absensi?on_conflict=tanggal,id_user`;
+
+      const payload = job.mode === "OUT"
+        ? {
+            id_absen: `ABS-${job.tanggalScan}-${job.code}`,
+            tanggal: job.tanggalScan,
+            id_user: job.code,
+            jam_pulang: job.waktuScan,
+            metode: job.sourceLabel || "Multi-Scanner"
+          }
+        : {
+            id_absen: `ABS-${job.tanggalScan}-${job.code}`,
+            tanggal: job.tanggalScan,
+            id_user: job.code,
+            jam_masuk: job.waktuScan,
+            status: job.isLate ? "Terlambat" : "Hadir",
+            metode: job.sourceLabel || "Multi-Scanner",
+            keterangan: job.isLate ? "Terlambat" : "-"
+          };
+
+      const response = await fetch(baseUrl, {
+        method: "POST",
+        headers: {
+          "apikey": SUPABASE_ANON_KEY,
+          "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+          "Content-Type": "application/json",
+          "Prefer": "resolution=merge-duplicates,return=representation"
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (!response.ok) {
+        const errText = await response.text();
+        throw new Error(`Supabase HTTP ${response.status}: ${errText}`);
+      }
+
+      return await response.json();
+    }
     let soundEnabled = true;
     let sharedBeepCtx = null;
     let chimeSuccessAudio = null;
@@ -1215,9 +1259,6 @@
     async function processSyncQueue() {
       if (isSyncWorkerRunning || syncQueue.length === 0) return;
 
-      const gasUrl = getGasUrl();
-      if (!gasUrl || !gasUrl.startsWith("http")) return;
-
       if (!navigator.onLine) {
         updateNetworkUI();
         scheduleOfflineRetry();
@@ -1230,78 +1271,39 @@
         const job = syncQueue[0];
         updateSyncBadge();
 
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 8000);
-
         try {
-          const response = await fetch(job.gasUrl || gasUrl, {
-            method: "POST",
-            redirect: "follow",
-            cache: "no-store",
-            signal: controller.signal,
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify({
-              idUser: job.code,
-              mode: job.mode,
-              metode: job.sourceLabel || "Multi-Scanner",
-              waktuOverride: job.waktuScan,
-              waktuScan: job.waktuScan,
-              tanggalScan: job.tanggalScan
-            })
-          });
-          clearTimeout(timeoutId);
-
-          const res = await response.json();
+          const savedRows = await kirimSatuJobKeSupabase(job);
+          const row = Array.isArray(savedRows) && savedRows[0] ? savedRows[0] : {};
           updateNetworkUI();
 
           syncQueue.shift();
           persistOfflineQueue();
           updateSyncBadge();
 
-          if (res.success) {
-            const nama = res.data ? `${res.data.nama} (${res.data.kelasJabatan})` : job.code;
-            const serverLate = checkLateStatus(
-              job.mode,
-              job.waktuScan,
-              res.data ? res.data.status : "",
-              res.message || "",
-              Boolean(res.data && res.data.isLate)
+          const namaTampil = row.nama
+            ? (row.kelas_jabatan ? `${row.nama} (${row.kelas_jabatan})` : row.nama)
+            : `ID: ${job.code}`;
+          const isLateFinal = Boolean(job.isLate) || String(row.status || "").toLowerCase().includes("terlambat");
+          const fullMsg = `Absen ${job.modeLabel} tersimpan (${job.waktuScan})${isLateFinal ? " • Terlambat" : ""}`;
+
+          updateHistoryItem(
+            job.logId,
+            namaTampil,
+            fullMsg,
+            true,
+            isLateFinal ? "TERLAMBAT" : (job.mode === "OUT" ? "PULANG" : "MASUK")
+          );
+
+          const currentTitle = document.getElementById("resultTitle").textContent;
+          if (currentTitle === `ID: ${job.code}` || currentTitle === namaTampil) {
+            showResult(
+              isLateFinal ? "late" : "success",
+              isLateFinal ? `TERLAMBAT • ${job.modeLabel}` : `TERSIMPAN • ${job.modeLabel}`,
+              namaTampil,
+              fullMsg
             );
-            const isLateFinal = job.isLate || serverLate.isLate;
-
-            const baseMsg = res.message || `Absen ${job.modeLabel} tersimpan (${job.waktuScan})`;
-            const fullMsg = isLateFinal && !baseMsg.toLowerCase().includes("terlambat")
-              ? `${baseMsg} • Terlambat`
-              : baseMsg;
-
-            updateHistoryItem(
-              job.logId,
-              nama,
-              fullMsg,
-              true,
-              isLateFinal ? "TERLAMBAT" : (job.mode === "OUT" ? "PULANG" : "MASUK")
-            );
-
-            const currentTitle = document.getElementById("resultTitle").textContent;
-            if (currentTitle === `ID: ${job.code}`) {
-              showResult(
-                isLateFinal ? "late" : "success",
-                isLateFinal ? `TERLAMBAT • ${job.modeLabel}` : `TERSIMPAN • ${job.modeLabel}`,
-                nama,
-                fullMsg
-              );
-            }
-          } else {
-            const lowerMsg = String(res.message || "").toLowerCase();
-            if (!lowerMsg.includes("sudah") && !lowerMsg.includes("telah")) {
-              unmarkAttendedToday(job.code, job.mode);
-            }
-            playBeep(false);
-            updateHistoryItem(job.logId, `Gagal: ${job.code}`, res.message || "Kartu tidak terdaftar", false, "Gagal");
-            showResult("error", "DITOLAK SERVER", `Kode: ${job.code}`, res.message || "Kartu tidak terdaftar di database.");
           }
         } catch (err) {
-          clearTimeout(timeoutId);
           updateNetworkUI();
           const isOfflineNow = !navigator.onLine;
           updateHistoryItem(
@@ -1309,9 +1311,9 @@
             `ID: ${job.code}`,
             isOfflineNow
               ? `Menunggu koneksi • Jam absen ${job.waktuScan} tersimpan`
-              : `Mengirim ulang • Jam absen ${job.waktuScan} tersimpan`,
+              : `Gagal kirim ke Supabase • Jam absen ${job.waktuScan} tersimpan`,
             true,
-            job.isLate ? (isOfflineNow ? "TERLAMBAT (OFFLINE)" : "TERLAMBAT") : (isOfflineNow ? "Antrean Offline" : "Menyimpan..."),
+            job.isLate ? (isOfflineNow ? "TERLAMBAT (OFFLINE)" : "TERLAMBAT") : (isOfflineNow ? "Antrean Offline" : "Menunggu..."),
             true
           );
           isSyncWorkerRunning = false;
