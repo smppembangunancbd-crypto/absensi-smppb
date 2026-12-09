@@ -29,7 +29,7 @@
       to { opacity: 1; transform: translateY(0); background-color: transparent; }
     }
     .new-live-row {
-      animation: rowSlideIn 0.55s ease-out forwards;
+      animation: rowSlideIn 0.45s ease-out forwards;
     }
   </style>
 </head>
@@ -209,8 +209,8 @@
               <h3 class="text-xs font-extrabold text-slate-200">Live Feed Kehadiran Hari Ini</h3>
             </div>
             <div class="flex items-center gap-2">
-              <span id="syncStatusBadge" class="hidden text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 animate-pulse">Sync 0...</span>
-              <span id="liveLastUpdate" class="text-[10px] font-mono text-slate-400">Menghubungkan...</span>
+              <span id="syncStatusBadge" class="hidden text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 animate-pulse">Mengirim 0...</span>
+              <span id="liveLastUpdate" class="text-[10px] font-mono text-slate-400">Menyelaraskan...</span>
               <button type="button" onclick="fetchLiveAttendanceFeed(true)" class="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]" title="Segarkan Sekarang">
                 <i id="liveRefreshIcon" class="fa-solid fa-arrows-rotate"></i>
               </button>
@@ -270,8 +270,10 @@
     const LIVE_FEED_CACHE_PREFIX = "smp_pembangunan_live_feed_cache_";
     const DIRECTORY_CACHE_KEY = "smp_pembangunan_directory_v1";
     const OFFLINE_QUEUE_KEY = "smp_pembangunan_offline_queue_v1";
+
     let localDirectoryMap = {};
     let consecutiveNetFails = 0;
+    let isServerWarmedUp = false;
 
     let deviceMode = "USB";
     let scanMode = "IN";
@@ -291,16 +293,17 @@
     let videoStream = null;
     let scanLoopId = null;
     let nativeDetector = null;
-    let isProcessingRequest = false;
     let lastScannedCode = "";
     let lastScannedTime = 0;
     let sessionLogs = [];
     let notifTimeout = null;
+
     let syncQueue = [];
     let isSyncBatchRunning = false;
     let inFlightBatchCount = 0;
     let knownRowKeys = new Set();
     let livePollTimer = null;
+    let currentPollIntervalMs = 4000;
     let isFetchingLiveFeed = false;
     let liveFetchController = null;
     let hasLoadedDirectoryThisSession = false;
@@ -356,7 +359,7 @@
           });
           renderHistoryList();
           const updEl = document.getElementById("liveLastUpdate");
-          if (updEl) updEl.textContent = "Cache • Menyegarkan...";
+          if (updEl) updEl.textContent = "Siap • Menyegarkan...";
           return true;
         }
       } catch (e) {}
@@ -365,16 +368,19 @@
 
     // ==================== PENYIMPANAN ANTREAN OFFLINE ====================
     function isConfirmedOffline() {
-      return !navigator.onLine || consecutiveNetFails >= 2;
+      return !navigator.onLine || consecutiveNetFails >= 3;
     }
 
     function markConnectionHealthy() {
       consecutiveNetFails = 0;
+      isServerWarmedUp = true;
+      currentPollIntervalMs = 4000;
       updateSyncBadge();
     }
 
     function markConnectionFailed() {
       consecutiveNetFails++;
+      currentPollIntervalMs = Math.min(12000, currentPollIntervalMs + 2000);
       updateSyncBadge();
     }
 
@@ -401,12 +407,13 @@
       updateSyncBadge();
       if (syncQueue.length > 0) {
         processSyncQueue();
+      } else {
+        fetchLiveAttendanceFeed(true);
       }
-      fetchLiveAttendanceFeed(true);
     });
 
     window.addEventListener("offline", () => {
-      consecutiveNetFails = Math.max(consecutiveNetFails, 2);
+      consecutiveNetFails = 3;
       updateSyncBadge();
       const updEl = document.getElementById("liveLastUpdate");
       const dot = document.getElementById("liveDot");
@@ -424,11 +431,11 @@
         if (offlineNow) {
           badge.className = "text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40";
           badge.textContent = totalPending > 0
-            ? `Mode Offline • ${totalPending} tersimpan lokal`
-            : "Mode Offline • Siap Scan";
+            ? `Antre Lokal • ${totalPending} data`
+            : "Offline • Siap Scan";
         } else {
           badge.className = "text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 animate-pulse";
-          badge.textContent = `Menyimpan ${totalPending} data...`;
+          badge.textContent = `Mengirim ${totalPending} data...`;
         }
         badge.classList.remove("hidden");
       } else {
@@ -930,7 +937,6 @@
     }
 
     document.addEventListener("DOMContentLoaded", async () => {
-      // 1. Tampilkan cache direktori & cache Live Feed hari ini secara INSTAN (0ms)
       loadDirectoryFromCache();
       loadSyncQueueFromStorage();
       loadLiveFeedCache();
@@ -947,18 +953,19 @@
       evaluateAutoScanMode();
       setInterval(evaluateAutoScanMode, 10000);
 
-      // 2. Aktifkan scanner USB/Kamera TANPA menunggu fetch jaringan selesai
       const savedDeviceMode = localStorage.getItem(DEVICE_MODE_KEY) || "USB";
       setDeviceMode(savedDeviceMode);
 
-      // 3. Jalankan sinkronisasi Live Feed di latar belakang & mulai polling cepat 1.5 detik
-      fetchLiveAttendanceFeed(true);
-      startLiveFeedPolling();
-
       updateSyncBadge();
+
+      // Prioritaskan pengiriman antrean offline jika ada; jika kosong, hangatkan server via Live Feed
       if (syncQueue.length > 0) {
         processSyncQueue();
+      } else {
+        fetchLiveAttendanceFeed(false);
       }
+
+      startLiveFeedPolling();
     });
 
     function getGasUrl() {
@@ -985,6 +992,8 @@
       const val = document.getElementById("gasUrlInput").value.trim();
       localStorage.setItem(GAS_URL_KEY, val);
       hasLoadedDirectoryThisSession = false;
+      isServerWarmedUp = false;
+      consecutiveNetFails = 0;
       updateUrlAlertVisibility();
       toggleConfigModal();
       fetchLiveAttendanceFeed(true);
@@ -1080,7 +1089,7 @@
       focusScannerInput();
     }
 
-    // ==================== AUDIO ENGINE: HARPA & MARIMBA LEMBUT (Cmaj9) ====================
+    // ==================== AUDIO ENGINE ====================
     const CHIME_SUCCESS_NOTES = [
       { freq: 329.63, start: 0.000, duration: 0.55, decay: 6.5, gain: 0.85 },
       { freq: 392.00, start: 0.075, duration: 0.55, decay: 6.2, gain: 0.85 },
@@ -1455,7 +1464,7 @@
         ? `Absen MASUK (Terlambat) pukul ${waktuScanAktual} WIB`
         : `Absen ${modeLabel} pukul ${waktuScanAktual} WIB`;
 
-      // Langsung tampilkan status TERCATAT tanpa pop-up "Memverifikasi Data..." meskipun belum ada di cache
+      // Tampilkan langsung tanpa layar verifikasi
       showResult(
         "success",
         isLateLocal ? "TERCATAT • TERLAMBAT" : `TERCATAT • ${modeLabel}`,
@@ -1469,7 +1478,7 @@
         isLateLocal
           ? `Tercatat MASUK (Terlambat) pukul ${waktuScanAktual} WIB`
           : `Tercatat ${modeLabel} pukul ${waktuScanAktual} WIB`,
-        1300
+        1100
       );
 
       if (userDisplay.foundInCache) {
@@ -1513,15 +1522,20 @@
       lastScannedTime = Date.now();
     }
 
-    // ==================== PENGIRIMAN BATCH CEPAT TANPA BENTROK LOCK ====================
+    // ==================== PENGIRIMAN PRIORITAS TINGGI KE GOOGLE SHEET ====================
     function processSyncQueue() {
       if (!navigator.onLine) {
-        consecutiveNetFails = Math.max(consecutiveNetFails, 2);
+        consecutiveNetFails = 3;
         updateSyncBadge();
         return;
       }
 
       if (isSyncBatchRunning || syncQueue.length === 0) return;
+
+      // Hentikan GET liveFeed yang sedang jalan agar 100% bandwidth & lock server dipakai menyimpan absen
+      if (isFetchingLiveFeed && liveFetchController) {
+        try { liveFetchController.abort(); } catch (e) {}
+      }
 
       const batchJobs = syncQueue.splice(0, 25);
       saveSyncQueueToStorage();
@@ -1538,28 +1552,28 @@
         waktuOverride: job.waktuScan
       }));
 
-      const postController = new AbortController();
-      const postTimeout = setTimeout(() => {
-        try { postController.abort(); } catch (e) {}
-      }, 12000);
-
       let hadNetworkError = false;
 
+      // Tanpa AbortController & tanpa keepalive agar redirect GAS 302 berjalan mulus sampai selesai
       fetch(targetUrl, {
         method: "POST",
         redirect: "follow",
         cache: "no-store",
-        keepalive: true,
-        signal: postController.signal,
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify(batchPayload.length === 1 ? batchPayload[0] : batchPayload)
       })
         .then(response => {
           if (!response.ok) throw new Error("HTTP " + response.status);
-          markConnectionHealthy();
-          return response.json();
+          return response.text();
         })
-        .then(res => {
+        .then(rawText => {
+          let res = null;
+          try {
+            res = JSON.parse(rawText);
+          } catch (e) {
+            throw new Error("Respon GAS bukan JSON");
+          }
+
           markConnectionHealthy();
           const resultsArray = Array.isArray(res && res.results) ? res.results : [res];
 
@@ -1573,7 +1587,7 @@
               const serverSaysLate = String(fullMsg).toLowerCase().includes("terlambat");
               const actualTime = (job.mode === "OUT" ? itemRes.data?.jamPulang : itemRes.data?.jamMasuk) || job.waktuScan;
 
-              // Simpan ke direktori lokal agar scan berikutnya 0ms
+              // Simpan nama & kelas ke direktori lokal agar scan berikutnya 0ms
               const upperKey = String(job.code || "").trim().toUpperCase();
               if (upperKey && itemRes.data && itemRes.data.nama) {
                 localDirectoryMap[upperKey] = {
@@ -1586,10 +1600,10 @@
                 } catch (e) {}
               }
 
-              // Perbarui Live Feed seketika begitu Spreadsheet selesai menyimpan
+              // Perbarui baris di Live Feed langsung menjadi TERSIMPAN tanpa menunggu GET ulang
               const statusText = job.mode === "OUT"
-                ? "Pulang • Tercatat"
-                : (serverSaysLate ? "Masuk • Terlambat" : "Masuk • Hadir");
+                ? "Pulang • Tersimpan di Sheet"
+                : (serverSaysLate ? "Masuk • Terlambat" : "Masuk • Tersimpan di Sheet");
               updateHistoryItem(
                 job.logId,
                 namaLengkap,
@@ -1607,7 +1621,6 @@
                 );
               }
 
-              // Ucapkan suara nama asli jika scan pertama belum ada di cache
               if (!job.wasInCache || (serverSaysLate && !job.wasLateLocal)) {
                 const spokenServerName = cleanNameForSpeech(namaAsli);
                 if (job.mode === "OUT") {
@@ -1635,6 +1648,11 @@
           });
 
           saveLiveFeedCache(sessionLogs);
+          const updEl = document.getElementById("liveLastUpdate");
+          const dot = document.getElementById("liveDot");
+          const nowStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+          if (updEl) updEl.textContent = `Live • ${nowStr}`;
+          if (dot) dot.className = "w-2 h-2 rounded-full bg-emerald-400 animate-pulse";
         })
         .catch(() => {
           hadNetworkError = true;
@@ -1643,17 +1661,16 @@
           saveSyncQueueToStorage();
         })
         .finally(() => {
-          clearTimeout(postTimeout);
           isSyncBatchRunning = false;
           inFlightBatchCount = 0;
           updateSyncBadge();
           if (syncQueue.length > 0 && navigator.onLine) {
-            setTimeout(processSyncQueue, hadNetworkError ? 800 : 20);
+            setTimeout(processSyncQueue, hadNetworkError ? 1000 : 20);
           }
         });
     }
 
-    function showSuccessModal(mode, namaUser, kelasJabatan, detailText, customDurationMs = 1300) {
+    function showSuccessModal(mode, namaUser, kelasJabatan, detailText, customDurationMs = 1100) {
       const overlay = document.getElementById("notifOverlay");
       const card = document.getElementById("notifCard");
       const circle = document.getElementById("notifIconCircle");
@@ -1690,7 +1707,7 @@
       overlay.classList.add("flex");
 
       if (notifTimeout) clearTimeout(notifTimeout);
-      const safeDuration = Number(customDurationMs) > 0 ? Number(customDurationMs) : 1300;
+      const safeDuration = Number(customDurationMs) > 0 ? Number(customDurationMs) : 1100;
       notifTimeout = setTimeout(() => {
         hideNotifOverlay();
       }, safeDuration);
@@ -1717,7 +1734,7 @@
       if (notifTimeout) clearTimeout(notifTimeout);
       notifTimeout = setTimeout(() => {
         hideNotifOverlay();
-      }, 1400);
+      }, 1300);
     }
 
     function hideNotifOverlay() {
@@ -1728,7 +1745,6 @@
         clearTimeout(notifTimeout);
         notifTimeout = null;
       }
-      isProcessingRequest = false;
       focusScannerInput();
     }
 
@@ -1758,7 +1774,7 @@
       }
     }
 
-    // ==================== POLLING LIVE FEED CEPAT (1.5 DETIK) ====================
+    // ==================== POLLING LIVE FEED ADAPTIF (ANTI-TUMPUK) ====================
     function startLiveFeedPolling() {
       if (livePollTimer) clearTimeout(livePollTimer);
 
@@ -1766,32 +1782,36 @@
         if (!document.hidden && !isSyncBatchRunning && syncQueue.length === 0) {
           await fetchLiveAttendanceFeed(false);
         }
-        const nextDelay = document.hidden ? 8000 : 4000;
+        const nextDelay = document.hidden ? 12000 : currentPollIntervalMs;
         livePollTimer = setTimeout(runLoop, nextDelay);
       };
 
-      livePollTimer = setTimeout(runLoop, 4000);
+      livePollTimer = setTimeout(runLoop, currentPollIntervalMs);
     }
 
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
         consecutiveNetFails = 0;
-        if (syncQueue.length > 0) processSyncQueue();
-        fetchLiveAttendanceFeed(false);
+        if (syncQueue.length > 0) {
+          processSyncQueue();
+        } else {
+          fetchLiveAttendanceFeed(false);
+        }
         focusScannerInput();
       }
     });
 
     window.addEventListener("focus", () => {
       consecutiveNetFails = 0;
-      if (syncQueue.length > 0) processSyncQueue();
-      fetchLiveAttendanceFeed(false);
+      if (syncQueue.length > 0) {
+        processSyncQueue();
+      }
       focusScannerInput();
     });
 
     window.addEventListener("beforeunload", function(e) {
       if (syncQueue.length > 0 || isSyncBatchRunning) {
-        const msg = "Masih ada data absen yang sedang disimpan ke Spreadsheet. Yakin ingin menutup halaman?";
+        const msg = "Masih ada data absen yang sedang dikirim ke Spreadsheet. Yakin ingin menutup halaman?";
         e.preventDefault();
         e.returnValue = msg;
         return msg;
@@ -1802,8 +1822,11 @@
       const updEl = document.getElementById("liveLastUpdate");
       const dot = document.getElementById("liveDot");
 
+      // Jangan ganggu server jika sedang mengirim data absen
+      if (!isManual && (isSyncBatchRunning || syncQueue.length > 0)) return;
+
       if (!navigator.onLine) {
-        consecutiveNetFails = Math.max(consecutiveNetFails, 2);
+        consecutiveNetFails = 3;
         updateSyncBadge();
         if (updEl) updEl.textContent = "Offline (Wi-Fi Mati)";
         if (dot) dot.className = "w-2 h-2 rounded-full bg-rose-500";
@@ -1832,9 +1855,12 @@
 
       isFetchingLiveFeed = true;
       liveFetchController = new AbortController();
+
+      // Beri waktu 30 detik pada cold start pertama agar tidak terputus prematur
+      const timeoutMs = isServerWarmedUp ? 20000 : 30000;
       const abortTimer = setTimeout(() => {
         try { liveFetchController.abort(); } catch (e) {}
-      }, 25000);
+      }, timeoutMs);
 
       const icon = document.getElementById("liveRefreshIcon");
       if (icon && isManual) icon.classList.add("fa-spin");
@@ -1873,9 +1899,6 @@
 
         if (res && res.success && rowsArray) {
           markConnectionHealthy();
-          if (syncQueue.length > 0 && !isSyncBatchRunning) {
-            processSyncQueue();
-          }
           if (Array.isArray(res.directory) && res.directory.length > 0) {
             saveDirectoryToCache(res.directory);
           }
@@ -1894,8 +1917,12 @@
           if (dot) dot.className = "w-2 h-2 rounded-full bg-amber-400";
         }
       } catch (e) {
+        // Jika dibatalkan sengaja karena ada scan masuk, jangan tampilkan error
+        if (isSyncBatchRunning || syncQueue.length > 0) return;
+
+        currentPollIntervalMs = Math.min(12000, currentPollIntervalMs + 2000);
         if (e && e.name === "AbortError") {
-          if (updEl) updEl.textContent = "Koneksi lambat, mencoba ulang...";
+          if (updEl) updEl.textContent = isServerWarmedUp ? "Menyelaraskan..." : "Menyiapkan server GAS...";
           if (dot) dot.className = "w-2 h-2 rounded-full bg-amber-400";
         } else {
           markConnectionFailed();
@@ -1991,7 +2018,7 @@
           if (isBrandNew) knownRowKeys.add(keyOut);
 
           const isDarurat = metode.toLowerCase().includes("darurat") || metode.toLowerCase().includes("massal");
-          const detailPartsOut = [isDarurat ? "Pulang Serentak" : "Pulang • Tercatat"];
+          const detailPartsOut = [isDarurat ? "Pulang Serentak" : "Pulang • Tersimpan"];
           if (metode && metode !== "-") detailPartsOut.push(metode);
           if (keterangan && keterangan !== "-") detailPartsOut.push(keterangan);
 
@@ -2036,9 +2063,11 @@
         const isOut = item.mode === "OUT" || item.statusLabel === "PULANG" || item.statusLabel === "PULANG MASSAL";
         const badgeColor = !item.ok
           ? "text-rose-400"
-          : isOut
-            ? "text-blue-400"
-            : "text-emerald-400";
+          : item.isOptimistic
+            ? "text-amber-400"
+            : isOut
+              ? "text-blue-400"
+              : "text-emerald-400";
 
         return `
           <div class="px-4 py-2.5 flex items-center justify-between gap-2 ${item.isNew ? 'new-live-row' : ''}">
@@ -2068,7 +2097,7 @@
         title,
         detail,
         ok,
-        statusLabel: isConfirmedOffline() ? "Antre Offline" : "Menyimpan...",
+        statusLabel: isConfirmedOffline() ? "Antre Lokal" : "Mengirim...",
         isNew: true
       });
       if (sessionLogs.length > 60) sessionLogs.pop();
