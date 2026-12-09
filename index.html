@@ -1530,12 +1530,11 @@
         const todayStr = `${nowObj.getFullYear()}-${String(nowObj.getMonth() + 1).padStart(2, "0")}-${String(nowObj.getDate()).padStart(2, "0")}`;
         const baseUrl = SUPABASE_URL.replace(/\/+$/, "");
     
-        // Tambahkan _ts agar tidak terkena cache dan urutkan dari Supabase
+        // Tanpa _ts agar tidak dianggap filter kolom oleh PostgREST
         const params = new URLSearchParams({
           tanggal: `eq.${todayStr}`,
           select: "*",
-          order: "jam_masuk.desc.nullslast,jam_pulang.desc.nullslast",
-          _ts: String(Date.now())
+          order: "jam_masuk.desc.nullslast,jam_pulang.desc.nullslast"
         });
     
         const response = await fetch(`${baseUrl}/rest/v1/absensi?${params.toString()}`, {
@@ -1599,6 +1598,7 @@
         if (icon) icon.classList.remove("fa-spin");
       }
     }
+    
     function syncLocalLockWithSpreadsheet(serverRows) {
       if (syncQueue.length > 0) return;
 
