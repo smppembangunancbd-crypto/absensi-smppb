@@ -58,8 +58,8 @@
         <button type="button" id="btnAudio" onclick="toggleSound()" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs font-bold" title="Suara Notifikasi">
           <i class="fa-solid fa-volume-high"></i>
         </button>
-        <button type="button" onclick="refreshMasterUsersFromSupabase(true)" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5" title="Perbarui Data Master Siswa/Guru">
-          <i id="masterSyncIcon" class="fa-solid fa-users"></i> <span id="masterCountBadge">Master</span>
+        <button type="button" onclick="toggleConfigModal()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5">
+          <i class="fa-solid fa-link"></i> URL GAS
         </button>
       </div>
     </div>
@@ -67,6 +67,15 @@
 
   <!-- Konten Utama -->
   <main class="max-w-lg lg:max-w-6xl w-full mx-auto px-4 py-4 flex-1 space-y-3.5">
+
+    <!-- Peringatan URL GAS -->
+    <div id="alertNoUrl" class="bg-amber-500/15 border border-amber-500/40 rounded-2xl p-3.5 text-xs text-amber-200 flex items-start gap-3">
+      <i class="fa-solid fa-triangle-exclamation text-amber-400 text-base mt-0.5"></i>
+      <div class="flex-1">
+        <p class="font-bold text-amber-300">URL Web App Google Apps Script Belum Diatur</p>
+        <p class="mt-0.5 leading-relaxed">Klik tombol <b>URL GAS</b> di kanan atas dan tempelkan link deployment <code>/exec</code> Anda.</p>
+      </div>
+    </div>
 
     <!-- Banner Mode Offline (Hanya Muncul Saat Internet Mati) -->
     <div id="offlineBanner" class="hidden bg-amber-500/15 border border-amber-500/40 rounded-2xl px-3.5 py-2.5 text-xs text-amber-200 flex items-center justify-between gap-3">
@@ -211,12 +220,12 @@
             <div class="min-w-0 flex-1">
               <span id="resultBadge" class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">MENUNGGU SCAN</span>
               <h2 id="resultTitle" class="font-extrabold text-sm text-white truncate mt-0.5">Arahkan Scanner ke QR Code</h2>
-              <p id="resultDesc" class="text-xs text-slate-400 truncate">Otomatis tersimpan ke Supabase &amp; Spreadsheet sekolah</p>
+              <p id="resultDesc" class="text-xs text-slate-400 truncate">Otomatis tersimpan ke Spreadsheet sekolah</p>
             </div>
           </div>
         </div>
 
-        <!-- Live Feed Kehadiran Hari Ini (Real-Time Auto-Refresh 1.5 Detik dari Supabase) -->
+        <!-- Live Feed Kehadiran Hari Ini (Real-Time Auto-Refresh 1.5 Detik) -->
         <div class="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
           <div class="px-4 py-2.5 border-b border-slate-800 flex flex-wrap justify-between items-center gap-2">
             <div class="flex items-center gap-2">
@@ -233,7 +242,7 @@
             </div>
           </div>
           <div id="sessionHistoryList" class="divide-y divide-slate-800/80 max-h-56 lg:max-h-[340px] overflow-y-auto text-xs">
-            <div class="p-4 text-center text-slate-500">Memuat data kehadiran hari ini dari Supabase...</div>
+            <div class="p-4 text-center text-slate-500">Memuat data kehadiran hari ini dari Spreadsheet...</div>
           </div>
         </div>
       </div>
@@ -260,18 +269,31 @@
     </div>
   </div>
 
+  <!-- Modal Pengaturan URL GAS -->
+  <div id="configModal" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+      <div class="flex justify-between items-center pb-2 border-b border-slate-800">
+        <h3 class="font-extrabold text-sm text-white"><i class="fa-solid fa-gear text-emerald-400 mr-1.5"></i> Pengaturan Koneksi Spreadsheet</h3>
+        <button type="button" onclick="toggleConfigModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div class="space-y-2 text-xs text-slate-300">
+        <label class="block font-bold text-slate-200">URL Web App Google Apps Script (<code>/exec</code>)</label>
+        <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/AKfycb.../exec" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="toggleConfigModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Batal</button>
+        <button type="button" onclick="saveGasUrl()" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">Simpan URL</button>
+      </div>
+    </div>
+  </div>
+
   <script>
-    // ==================== KONSTANTA & KONFIGURASI UTAMA ====================
+    const GAS_URL_KEY = "smp_pembangunan_gas_webapp_url";
     const DAILY_LOCK_PREFIX = "smp_pembangunan_absen_harian_";
     const OFFLINE_QUEUE_KEY = "smp_pembangunan_offline_sync_queue_v1";
-    const MASTER_CACHE_KEY = "smp_pembangunan_master_users_v1";
     const LIVE_POLL_INTERVAL_MS = 1500;
-
-    const SUPABASE_URL = "https://auaerziiutxpyogtvogb.supabase.co";
-    const SUPABASE_ANON_KEY = "sb_publishable_X9aisTQPued7SWx1NcWx7g_dzCGXCu3";
-
     let scanMode = "IN";
-    let deviceMode = "MULTI_SCANNER";
+    let deviceMode = "MULTI_SCANNER"; // Default langsung ke Mode Multi-Scanner saat pertama dibuka/refresh
     let camerasPopulated = false;
     let isAutoScheduleMode = true;
     let todayScheduleConfig = {
@@ -281,32 +303,12 @@
       statusHari: "Aktif"
     };
 
+    // Jika memakai Supabase, tambahkan SUPABASE_URL & SUPABASE_ANON_KEY tepat di bawahnya:
+    const SUPABASE_URL = "https://auaerziiutxpyogtvogb.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_X9aisTQPued7SWx1NcWx7g_dzCGXCu3";
+    const MASTER_CACHE_KEY = "smp_pembangunan_master_users_v1";
     let masterUsersMap = {};
-    let soundEnabled = true;
-    let sharedBeepCtx = null;
-    let chimeSuccessAudio = null;
-    let chimeErrorAudio = null;
-    let videoStream = null;
-    let scanLoopId = null;
-    let nativeDetector = null;
-    let isProcessingRequest = false;
-    let lastScannedCode = "";
-    let lastScannedTime = 0;
-    let sessionLogs = [];
-    let notifTimeout = null;
-    let syncQueue = [];
-    let isSyncWorkerRunning = false;
-    let offlineRetryTimer = null;
-    let knownRowKeys = new Set();
-    let livePollTimer = null;
-    let isFetchingLiveFeed = false;
-    let fetchStartedAt = 0;
 
-    let hwScanBuffer = "";
-    let hwLastKeyTime = 0;
-    let hwFlushTimer = null;
-
-    // ==================== CACHE MASTER USERS SUPABASE ====================
     function loadMasterCacheFromStorage() {
       try {
         const raw = localStorage.getItem(MASTER_CACHE_KEY);
@@ -314,17 +316,7 @@
         if (parsed && typeof parsed === "object") {
           masterUsersMap = parsed;
         }
-      } catch (e) {
-        masterUsersMap = {};
-      }
-      updateMasterCountBadge();
-    }
-
-    function updateMasterCountBadge() {
-      const badge = document.getElementById("masterCountBadge");
-      if (!badge) return;
-      const uniqueIds = new Set(Object.values(masterUsersMap).map(u => u && u.idUser).filter(Boolean));
-      badge.textContent = uniqueIds.size > 0 ? `${uniqueIds.size} Data` : "Master";
+      } catch (e) {}
     }
 
     function lookupMasterUser(rawCode) {
@@ -334,11 +326,8 @@
       return masterUsersMap[lower] || masterUsersMap[lower.replace(/^0+/, "")] || null;
     }
 
-    async function refreshMasterUsersFromSupabase(isManual = false) {
+    async function refreshMasterUsersFromSupabase() {
       if (!navigator.onLine) return;
-      const icon = document.getElementById("masterSyncIcon");
-      if (icon && isManual) icon.classList.add("fa-spin");
-
       try {
         const url = `${SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/master_users?select=id_user,nama,peran,kelas_jabatan`;
         const res = await fetch(url, {
@@ -346,12 +335,11 @@
             "apikey": SUPABASE_ANON_KEY,
             "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
             "Accept": "application/json"
-          },
-          cache: "no-store"
+          }
         });
         if (!res.ok) return;
         const list = await res.json();
-        if (!Array.isArray(list)) return;
+        if (!Array.isArray(list) || list.length === 0) return;
 
         const freshMap = {};
         list.forEach(item => {
@@ -360,7 +348,7 @@
           const entry = {
             idUser: id,
             nama: String(item.nama || "").trim(),
-            peran: String(item.peran || "Siswa").trim() || "Siswa",
+            peran: String(item.peran || "Siswa").trim(),
             kelasJabatan: String(item.kelas_jabatan || "").trim()
           };
           const lower = id.toLowerCase();
@@ -371,15 +359,9 @@
 
         masterUsersMap = freshMap;
         localStorage.setItem(MASTER_CACHE_KEY, JSON.stringify(freshMap));
-        updateMasterCountBadge();
-      } catch (e) {
-        console.error("Gagal memuat master_users:", e);
-      } finally {
-        if (icon) icon.classList.remove("fa-spin");
-      }
+      } catch (e) {}
     }
 
-    // ==================== KIRIM DATA ABSENSI KE SUPABASE ====================
     async function kirimSatuJobKeSupabase(job) {
       const baseUrl = `${SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/absensi?on_conflict=tanggal,id_user`;
 
@@ -426,17 +408,6 @@
       return await response.json();
     }
 
-    // ==================== ANTREAN OFFLINE & STATUS JARINGAN ====================
-    function loadOfflineQueue() {
-      try {
-        const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
-        const parsed = raw ? JSON.parse(raw) : [];
-        syncQueue = Array.isArray(parsed) ? parsed : [];
-      } catch (e) {
-        syncQueue = [];
-      }
-    }
-
     function persistOfflineQueue() {
       try {
         localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(syncQueue));
@@ -471,7 +442,6 @@
       }
     }
 
-    // ==================== MODE PERANGKAT & INPUT MULTI-SCANNER ====================
     async function setDeviceMode(mode, autoStartCam = true) {
       deviceMode = mode === "CAMERA" ? "CAMERA" : "MULTI_SCANNER";
 
@@ -508,6 +478,11 @@
           startCamera();
         }
       }
+    }
+
+    function isModalOpen(id) {
+      const el = document.getElementById(id);
+      return Boolean(el && !el.classList.contains("hidden"));
     }
 
     function updateHwSourceLabel(text) {
@@ -549,6 +524,7 @@
 
       window.addEventListener("keydown", function(e) {
         if (deviceMode !== "MULTI_SCANNER") return;
+        if (isModalOpen("configModal")) return;
         if (e.ctrlKey || e.altKey || e.metaKey) return;
 
         const activeEl = document.activeElement;
@@ -602,7 +578,6 @@
       });
     }
 
-    // ==================== KUNCI ABSEN HARIAN LOKAL ====================
     function getTodayDateKey() {
       const now = new Date();
       const y = now.getFullYear();
@@ -642,6 +617,17 @@
       } catch (e) {}
     }
 
+    function unmarkAttendedToday(code, mode) {
+      const normalizedCode = String(code || "").trim().toUpperCase();
+      const records = getDailyAttendanceRecord();
+      if (records[normalizedCode] && records[normalizedCode][mode]) {
+        delete records[normalizedCode][mode];
+        try {
+          localStorage.setItem(getTodayDateKey(), JSON.stringify(records));
+        } catch (e) {}
+      }
+    }
+
     if ("BarcodeDetector" in window) {
       try {
         nativeDetector = new BarcodeDetector({ formats: ["qr_code"] });
@@ -650,7 +636,6 @@
 
     window.addEventListener("online", () => {
       updateNetworkUI();
-      refreshMasterUsersFromSupabase(false);
       processSyncQueue();
       fetchLiveAttendanceFeed(false);
     });
@@ -660,23 +645,24 @@
     });
 
     document.addEventListener("DOMContentLoaded", () => {
+      const savedUrl = localStorage.getItem(GAS_URL_KEY) || "";
+      document.getElementById("gasUrlInput").value = savedUrl;
+      updateUrlAlertVisibility();
       loadOfflineQueue();
       loadMasterCacheFromStorage();
-      refreshMasterUsersFromSupabase(false);
+      refreshMasterUsersFromSupabase();
       updateNetworkUI();
       updateSyncBadge();
 
+      // Langsung aktifkan Mode Multi-Scanner saat pertama dibuka / refresh
       setDeviceMode("MULTI_SCANNER", false);
 
       if (syncQueue.length > 0) {
         const isOfflineNow = !navigator.onLine;
         syncQueue.forEach(job => {
-          const label = job.nama
-            ? (job.kelasJabatan ? `${job.nama} (${job.kelasJabatan})` : job.nama)
-            : `ID: ${job.code}`;
           prependHistory(
             job.waktuScan || job.timeNow,
-            label,
+            `ID: ${job.code}`,
             `Absen ${job.modeLabel} • ${isOfflineNow ? "Antrean Offline" : "Mengirim..."} (${job.waktuScan || job.timeNow})`,
             true,
             job.logId,
@@ -692,7 +678,30 @@
       startLiveFeedPolling();
     });
 
-    // ==================== JADWAL & MODE MASUK/PULANG ====================
+    function getGasUrl() {
+      return (localStorage.getItem(GAS_URL_KEY) || "").trim();
+    }
+
+    function updateUrlAlertVisibility() {
+      const hasUrl = getGasUrl().startsWith("http");
+      document.getElementById("alertNoUrl").classList.toggle("hidden", hasUrl);
+    }
+
+    function toggleConfigModal() {
+      const modal = document.getElementById("configModal");
+      modal.classList.toggle("hidden");
+      modal.classList.toggle("flex");
+    }
+
+    function saveGasUrl() {
+      const val = document.getElementById("gasUrlInput").value.trim();
+      localStorage.setItem(GAS_URL_KEY, val);
+      updateUrlAlertVisibility();
+      toggleConfigModal();
+      processSyncQueue();
+      fetchLiveAttendanceFeed(true);
+    }
+
     function timeToMinutes(hhmm) {
       const match = String(hhmm || "00:00").match(/(\d{1,2}):(\d{2})/);
       if (!match) return 0;
@@ -802,7 +811,7 @@
       }
     }
 
-    // ==================== AUDIO ENGINE ====================
+    // ==================== AUDIO ENGINE: HARPA & MARIMBA LEMBUT (Cmaj9) ====================
     const CHIME_SUCCESS_NOTES = [
       { freq: 329.63, start: 0.000, duration: 0.55, decay: 6.5, gain: 0.85 },
       { freq: 392.00, start: 0.075, duration: 0.55, decay: 6.2, gain: 0.85 },
@@ -975,7 +984,6 @@
       }
     }
 
-    // ==================== KAMERA HD ====================
     async function populateCameras() {
       const select = document.getElementById("cameraSelect");
       try {
@@ -1011,6 +1019,7 @@
       const resBadge = document.getElementById("camResBadge");
       const selectedDeviceId = document.getElementById("cameraSelect").value;
 
+      // Resolusi Full HD (1920x1080) dengan fallback HD (1280x720) & Auto-Focus kontinu
       const highResConstraints = {
         video: {
           deviceId: selectedDeviceId ? { exact: selectedDeviceId } : undefined,
@@ -1039,6 +1048,7 @@
           videoStream = await navigator.mediaDevices.getUserMedia(fallbackConstraints);
         }
 
+        // Aktifkan continuous auto-focus jika didukung sensor kamera
         const videoTrack = videoStream.getVideoTracks()[0];
         if (videoTrack && typeof videoTrack.getCapabilities === "function") {
           try {
@@ -1120,6 +1130,7 @@
             const sx = (vw - cropSize) / 2;
             const sy = (vh - cropSize) / 2;
 
+            // Sampling 480x480 piksel tanpa smoothing agar QR kecil tetap tajam
             canvas.width = 480;
             canvas.height = 480;
             ctx.imageSmoothingEnabled = false;
@@ -1139,7 +1150,6 @@
       scanLoopId = requestAnimationFrame(tick);
     }
 
-    // ==================== PROSES SUBMIT SCAN & ANTREAN ====================
     function handleDetectedCode(rawCode, sourceLabel = "Kamera HD") {
       const code = String(rawCode || "").trim();
       if (!code) return;
@@ -1268,7 +1278,6 @@
         isLate: lateInfo.isLate,
         lateText: lateInfo.text
       });
-
       persistOfflineQueue();
       updateSyncBadge();
       processSyncQueue();
@@ -1301,10 +1310,8 @@
           persistOfflineQueue();
           updateSyncBadge();
 
-          const namaAsli = String(row.nama || job.nama || "").trim();
-          const kelasAsli = String(row.kelas_jabatan || job.kelasJabatan || "").trim();
-          const namaTampil = namaAsli
-            ? (kelasAsli ? `${namaAsli} (${kelasAsli})` : namaAsli)
+          const namaTampil = row.nama
+            ? (row.kelas_jabatan ? `${row.nama} (${row.kelas_jabatan})` : row.nama)
             : `ID: ${job.code}`;
           const isLateFinal = Boolean(job.isLate) || String(row.status || "").toLowerCase().includes("terlambat");
           const fullMsg = `Absen ${job.modeLabel} tersimpan (${job.waktuScan})${isLateFinal ? " • Terlambat" : ""}`;
@@ -1327,21 +1334,18 @@
             );
           }
         } catch (err) {
-          console.error("Detail Error Supabase:", err);
           updateNetworkUI();
           const isOfflineNow = !navigator.onLine;
-          const errDetail = err && err.message ? err.message : "Gagal terhubung ke Supabase";
           updateHistoryItem(
             job.logId,
             `ID: ${job.code}`,
             isOfflineNow
               ? `Menunggu koneksi • Jam absen ${job.waktuScan} tersimpan`
-              : `${errDetail} • Jam ${job.waktuScan}`,
-            false,
-            isOfflineNow ? "Antrean Offline" : "Gagal Sync",
+              : `Gagal kirim ke Supabase • Jam absen ${job.waktuScan} tersimpan`,
+            true,
+            job.isLate ? (isOfflineNow ? "TERLAMBAT (OFFLINE)" : "TERLAMBAT") : (isOfflineNow ? "Antrean Offline" : "Menunggu..."),
             true
           );
-          showResult("error", "GAGAL KE SUPABASE", `ID: ${job.code}`, errDetail);
           isSyncWorkerRunning = false;
           scheduleOfflineRetry();
           return;
@@ -1361,7 +1365,6 @@
       }, 4000);
     }
 
-    // ==================== MODAL & STATUS UI ====================
     function showSuccessModal(mode, namaUser, detailText, lateInfo = { isLate: false, text: "" }) {
       const overlay = document.getElementById("notifOverlay");
       const card = document.getElementById("notifCard");
@@ -1486,7 +1489,7 @@
       }
     }
 
-    // ==================== LIVE FEED LANGSUNG DARI SUPABASE ====================
+    // ==================== REAL-TIME LIVE FEED POLLING (ANTI-MACET) ====================
     function startLiveFeedPolling() {
       if (livePollTimer) clearTimeout(livePollTimer);
 
@@ -1511,84 +1514,58 @@
     });
 
     async function fetchLiveAttendanceFeed(isManual = false) {
+      const gasUrl = getGasUrl();
+      if (!gasUrl || !gasUrl.startsWith("http")) return;
+
       if (isFetchingLiveFeed && !isManual && (Date.now() - fetchStartedAt) < 5000) {
         return;
       }
-    
+
       isFetchingLiveFeed = true;
       fetchStartedAt = Date.now();
       const icon = document.getElementById("liveRefreshIcon");
       const updEl = document.getElementById("liveLastUpdate");
       const dot = document.getElementById("liveDot");
       if (icon && isManual) icon.classList.add("fa-spin");
-    
+
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000);
-    
+      const timeoutId = setTimeout(() => controller.abort(), 4500);
+
       try {
-        const nowObj = new Date();
-        const todayStr = `${nowObj.getFullYear()}-${String(nowObj.getMonth() + 1).padStart(2, "0")}-${String(nowObj.getDate()).padStart(2, "0")}`;
-        const baseUrl = SUPABASE_URL.replace(/\/+$/, "");
-    
-        // Tanpa _ts agar tidak dianggap filter kolom oleh PostgREST
-        const params = new URLSearchParams({
-          tanggal: `eq.${todayStr}`,
-          select: "*",
-          order: "jam_masuk.desc.nullslast,jam_pulang.desc.nullslast"
-        });
-    
-        const response = await fetch(`${baseUrl}/rest/v1/absensi?${params.toString()}`, {
+        const separator = gasUrl.includes("?") ? "&" : "?";
+        const url = `${gasUrl}${separator}action=liveFeed&_=${Date.now()}`;
+        const response = await fetch(url, {
           method: "GET",
-          headers: {
-            "apikey": SUPABASE_ANON_KEY,
-            "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
-            "Accept": "application/json",
-            "Cache-Control": "no-cache, no-store, must-revalidate",
-            "Pragma": "no-cache"
-          },
+          redirect: "follow",
           cache: "no-store",
           signal: controller.signal
         });
-    
-        if (!response.ok) {
-          const errBody = await response.text();
-          console.error("Live Feed Supabase Error:", response.status, errBody);
-          if (updEl) updEl.textContent = `Error ${response.status}`;
+
+        const rawText = await response.text();
+        let res = null;
+        try {
+          res = JSON.parse(rawText);
+        } catch (parseErr) {
+          if (updEl) updEl.textContent = "Cek Deployment GAS";
           if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-rose-500";
           return;
         }
-    
-        const rows = await response.json();
-        if (Array.isArray(rows)) {
+
+        if (res && res.success && Array.isArray(res.data)) {
           updateNetworkUI();
-    
-          const mappedRows = rows.map(r => {
-            const idUser = String(r.id_user || "").trim();
-            const master = lookupMasterUser(idUser);
-            return {
-              idUser,
-              nama: String(r.nama || "").trim() || (master ? master.nama : idUser),
-              peran: String(r.peran || "").trim() || (master ? master.peran : "Siswa"),
-              kelasJabatan: String(r.kelas_jabatan || "").trim() || (master ? master.kelasJabatan : ""),
-              jamMasuk: String(r.jam_masuk || "").trim(),
-              jamPulang: String(r.jam_pulang || "").trim(),
-              status: String(r.status || "Hadir").trim(),
-              metode: String(r.metode || "").trim()
-            };
-          });
-    
-          mergeSpreadsheetLiveFeed(mappedRows);
-    
-          const nowStr = new Date().toLocaleTimeString("id-ID", {
-            hour: "2-digit",
-            minute: "2-digit",
-            second: "2-digit"
-          });
+          if (res.schedule) {
+            todayScheduleConfig = Object.assign(todayScheduleConfig, res.schedule);
+            evaluateAutoScanMode();
+          }
+          mergeSpreadsheetLiveFeed(res.data);
+          const nowStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
           if (updEl) updEl.textContent = `Live • ${nowStr}`;
           if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping";
+        } else {
+          if (updEl) updEl.textContent = "Menunggu data...";
+          if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400";
         }
       } catch (e) {
-        console.error("Live Feed Fetch Exception:", e);
         updateNetworkUI();
         if (updEl) updEl.textContent = navigator.onLine ? "Mencoba ulang..." : "Offline • Menunggu koneksi";
         if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400";
@@ -1598,7 +1575,7 @@
         if (icon) icon.classList.remove("fa-spin");
       }
     }
-    
+
     function syncLocalLockWithSpreadsheet(serverRows) {
       if (syncQueue.length > 0) return;
 
@@ -1708,7 +1685,7 @@
       document.getElementById("scanCounterBadge").textContent = `${sessionLogs.length} log`;
 
       if (sessionLogs.length === 0) {
-        container.innerHTML = `<div class="p-4 text-center text-slate-500">Belum ada data kehadiran hari ini di Supabase.</div>`;
+        container.innerHTML = `<div class="p-4 text-center text-slate-500">Belum ada data kehadiran hari ini di Spreadsheet.</div>`;
         return;
       }
 
