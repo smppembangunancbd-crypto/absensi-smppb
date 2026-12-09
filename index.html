@@ -44,7 +44,7 @@
         </div>
         <div>
           <h1 class="font-extrabold text-sm sm:text-base leading-tight">Scanner Absensi Live</h1>
-          <p class="text-[11px] text-emerald-400 font-semibold">SMP Pembangunan • Kamera & Multi-Scanner USB/Wireless</p>
+          <p class="text-[11px] text-emerald-400 font-semibold">SMP Pembangunan • Kamera HD & Multi-Scanner USB/Wireless</p>
         </div>
       </div>
       <div class="flex items-center gap-1.5">
@@ -114,7 +114,7 @@
         <i class="fa-solid fa-barcode"></i> Mode Multi-Scanner
       </button>
       <button type="button" id="btnDeviceCamera" onclick="setDeviceMode('CAMERA')" class="py-2.5 px-3 rounded-xl font-extrabold text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-2">
-        <i class="fa-solid fa-camera"></i> Mode Kamera
+        <i class="fa-solid fa-camera"></i> Mode Kamera HD
       </button>
     </div>
 
@@ -152,26 +152,29 @@
             </div>
           </div>
 
-          <!-- MODE 2: KAMERA -->
+          <!-- MODE 2: KAMERA FULL HD -->
           <div id="cameraAreaWrapper" class="hidden space-y-3">
             <div class="flex items-center justify-between text-xs gap-2">
               <span id="camStatusLabel" class="inline-flex items-center gap-1.5 font-bold text-emerald-400">
                 <span id="camStatusDot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
                 <span id="camStatusText">Menyiapkan Kamera...</span>
               </span>
-              <select id="cameraSelect" onchange="startCamera()" class="bg-slate-800 border border-slate-700 text-slate-200 text-xs rounded-xl px-2.5 py-1.5 max-w-[190px] sm:max-w-[230px] truncate">
-                <option value="">Memuat kamera...</option>
-              </select>
+              <div class="flex items-center gap-1.5">
+                <span id="camResBadge" class="hidden font-mono text-[10px] font-bold px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">HD</span>
+                <select id="cameraSelect" onchange="startCamera()" class="bg-slate-800 border border-slate-700 text-slate-200 text-xs rounded-xl px-2.5 py-1.5 max-w-[170px] sm:max-w-[210px] truncate">
+                  <option value="">Memuat kamera...</option>
+                </select>
+              </div>
             </div>
 
             <!-- Kontainer Video -->
-            <div class="relative rounded-2xl overflow-hidden bg-black h-[260px] sm:h-[310px] flex items-center justify-center">
+            <div class="relative rounded-2xl overflow-hidden bg-black h-[280px] sm:h-[340px] flex items-center justify-center">
               <video id="videoPreview" playsinline autoplay muted class="hidden"></video>
               <canvas id="scanCanvas" class="hidden"></canvas>
 
               <!-- Bingkai Target Scan -->
               <div id="scanTargetBox" class="hidden absolute inset-0 pointer-events-none flex items-center justify-center">
-                <div id="targetFrame" class="w-52 h-52 sm:w-56 sm:h-56 border-2 border-emerald-400/80 rounded-2xl relative shadow-[0_0_0_9999px_rgba(2,6,23,0.45)]">
+                <div id="targetFrame" class="w-56 h-56 sm:w-60 sm:h-60 border-2 border-emerald-400/80 rounded-2xl relative shadow-[0_0_0_9999px_rgba(2,6,23,0.45)]">
                   <div id="laserLine" class="scan-laser"></div>
                 </div>
               </div>
@@ -180,7 +183,7 @@
                 <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-2xl">
                   <i class="fa-solid fa-camera"></i>
                 </div>
-                <p class="text-xs text-slate-400">Tekan tombol di bawah untuk menyalakan kamera live.</p>
+                <p class="text-xs text-slate-400">Tekan tombol di bawah untuk menyalakan kamera Full HD.</p>
               </div>
             </div>
 
@@ -394,7 +397,7 @@
         multiWrap.classList.add("hidden");
         camWrap.classList.remove("hidden");
         if (activePill) {
-          activePill.innerHTML = '<i class="fa-solid fa-camera"></i> Kamera Aktif';
+          activePill.innerHTML = '<i class="fa-solid fa-camera"></i> Kamera HD Aktif';
         }
         if (!camerasPopulated) {
           await populateCameras();
@@ -722,14 +725,14 @@
         btnIn.className = "py-2.5 rounded-xl font-extrabold text-xs sm:text-sm bg-emerald-600 text-white shadow-lg transition flex items-center justify-center gap-2";
         btnOut.className = "py-2.5 rounded-xl font-extrabold text-xs sm:text-sm text-slate-400 hover:text-white transition flex items-center justify-center gap-2";
         camCard.className = "bg-slate-900 rounded-2xl border-2 border-emerald-500/60 p-3.5 space-y-3 shadow-xl transition-colors";
-        targetFrame.className = "w-52 h-52 sm:w-56 sm:h-56 border-2 border-emerald-400/80 rounded-2xl relative shadow-[0_0_0_9999px_rgba(2,6,23,0.45)]";
+        targetFrame.className = "w-56 h-56 sm:w-60 sm:h-60 border-2 border-emerald-400/80 rounded-2xl relative shadow-[0_0_0_9999px_rgba(2,6,23,0.45)]";
         laserLine.style.background = "#10b981";
         laserLine.style.boxShadow = "0 0 12px #10b981, 0 0 20px #10b981";
       } else {
         btnOut.className = "py-2.5 rounded-xl font-extrabold text-xs sm:text-sm bg-blue-600 text-white shadow-lg transition flex items-center justify-center gap-2";
         btnIn.className = "py-2.5 rounded-xl font-extrabold text-xs sm:text-sm text-slate-400 hover:text-white transition flex items-center justify-center gap-2";
         camCard.className = "bg-slate-900 rounded-2xl border-2 border-blue-500/60 p-3.5 space-y-3 shadow-xl transition-colors";
-        targetFrame.className = "w-52 h-52 sm:w-56 sm:h-56 border-2 border-blue-400/80 rounded-2xl relative shadow-[0_0_0_9999px_rgba(2,6,23,0.45)]";
+        targetFrame.className = "w-56 h-56 sm:w-60 sm:h-60 border-2 border-blue-400/80 rounded-2xl relative shadow-[0_0_0_9999px_rgba(2,6,23,0.45)]";
         laserLine.style.background = "#3b82f6";
         laserLine.style.boxShadow = "0 0 12px #3b82f6, 0 0 20px #3b82f6";
       }
@@ -940,20 +943,56 @@
       const targetBox = document.getElementById("scanTargetBox");
       const dot = document.getElementById("camStatusDot");
       const statusTxt = document.getElementById("camStatusText");
+      const resBadge = document.getElementById("camResBadge");
       const selectedDeviceId = document.getElementById("cameraSelect").value;
 
-      const constraints = {
+      // Resolusi Full HD (1920x1080) dengan fallback HD (1280x720) & Auto-Focus kontinu
+      const highResConstraints = {
         video: {
           deviceId: selectedDeviceId ? { exact: selectedDeviceId } : undefined,
           facingMode: selectedDeviceId ? undefined : "environment",
-          width: { ideal: 640 },
-          height: { ideal: 480 }
+          width: { ideal: 1920, min: 1280 },
+          height: { ideal: 1080, min: 720 },
+          frameRate: { ideal: 30 }
+        },
+        audio: false
+      };
+
+      const fallbackConstraints = {
+        video: {
+          deviceId: selectedDeviceId ? { exact: selectedDeviceId } : undefined,
+          facingMode: selectedDeviceId ? undefined : "environment",
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
         },
         audio: false
       };
 
       try {
-        videoStream = await navigator.mediaDevices.getUserMedia(constraints);
+        try {
+          videoStream = await navigator.mediaDevices.getUserMedia(highResConstraints);
+        } catch (firstErr) {
+          videoStream = await navigator.mediaDevices.getUserMedia(fallbackConstraints);
+        }
+
+        // Aktifkan continuous auto-focus jika didukung sensor kamera
+        const videoTrack = videoStream.getVideoTracks()[0];
+        if (videoTrack && typeof videoTrack.getCapabilities === "function") {
+          try {
+            const caps = videoTrack.getCapabilities();
+            const advancedOpts = [];
+            if (caps.focusMode && caps.focusMode.includes("continuous")) {
+              advancedOpts.push({ focusMode: "continuous" });
+            }
+            if (caps.exposureMode && caps.exposureMode.includes("continuous")) {
+              advancedOpts.push({ exposureMode: "continuous" });
+            }
+            if (advancedOpts.length > 0) {
+              await videoTrack.applyConstraints({ advanced: advancedOpts });
+            }
+          } catch (focusErr) {}
+        }
+
         video.srcObject = videoStream;
         await video.play();
 
@@ -961,12 +1000,18 @@
         targetBox.classList.remove("hidden");
         placeholder.classList.add("hidden");
         dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping";
-        statusTxt.textContent = "Kamera Live Aktif";
+        statusTxt.textContent = "Kamera HD Aktif";
+
+        if (resBadge && video.videoWidth && video.videoHeight) {
+          resBadge.textContent = `${video.videoWidth}×${video.videoHeight}`;
+          resBadge.classList.remove("hidden");
+        }
 
         startScanLoop();
       } catch (err) {
         dot.className = "w-2.5 h-2.5 rounded-full bg-rose-500";
         statusTxt.textContent = "Kamera Gagal Diakses";
+        if (resBadge) resBadge.classList.add("hidden");
       }
     }
 
@@ -984,6 +1029,8 @@
       document.getElementById("cameraPlaceholder").classList.remove("hidden");
       document.getElementById("camStatusDot").className = "w-2.5 h-2.5 rounded-full bg-slate-500";
       document.getElementById("camStatusText").textContent = "Kamera Dimatikan";
+      const resBadge = document.getElementById("camResBadge");
+      if (resBadge) resBadge.classList.add("hidden");
     }
 
     function startScanLoop() {
@@ -1001,7 +1048,7 @@
           if (nativeDetector) {
             const barcodes = await nativeDetector.detect(video);
             if (barcodes && barcodes.length > 0) {
-              handleDetectedCode(barcodes[0].rawValue, "Kamera Live");
+              handleDetectedCode(barcodes[0].rawValue, "Kamera HD");
             }
           } else if (typeof jsQR !== "undefined") {
             const vw = video.videoWidth;
@@ -1010,14 +1057,16 @@
             const sx = (vw - cropSize) / 2;
             const sy = (vh - cropSize) / 2;
 
-            canvas.width = 300;
-            canvas.height = 300;
-            ctx.drawImage(video, sx, sy, cropSize, cropSize, 0, 0, 300, 300);
-            const imageData = ctx.getImageData(0, 0, 300, 300);
-            const codeObj = jsQR(imageData.data, 300, 300, { inversionAttempts: "dontInvert" });
+            // Sampling 480x480 piksel tanpa smoothing agar QR kecil tetap tajam
+            canvas.width = 480;
+            canvas.height = 480;
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(video, sx, sy, cropSize, cropSize, 0, 0, 480, 480);
+            const imageData = ctx.getImageData(0, 0, 480, 480);
+            const codeObj = jsQR(imageData.data, 480, 480, { inversionAttempts: "dontInvert" });
 
             if (codeObj && codeObj.data) {
-              handleDetectedCode(codeObj.data, "Kamera Live");
+              handleDetectedCode(codeObj.data, "Kamera HD");
             }
           }
         } catch (e) {}
@@ -1028,7 +1077,7 @@
       scanLoopId = requestAnimationFrame(tick);
     }
 
-    function handleDetectedCode(rawCode, sourceLabel = "Kamera Live") {
+    function handleDetectedCode(rawCode, sourceLabel = "Kamera HD") {
       const code = String(rawCode || "").trim();
       if (!code) return;
 
@@ -1096,7 +1145,6 @@
         return;
       }
 
-      // Tangkap waktu aktual saat scan dilakukan (bukan saat terkirim)
       const nowObj = new Date();
       const hh = String(nowObj.getHours()).padStart(2, "0");
       const mm = String(nowObj.getMinutes()).padStart(2, "0");
