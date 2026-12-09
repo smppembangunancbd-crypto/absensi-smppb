@@ -95,90 +95,62 @@
       </div>
     </div>
 
-    <!-- Grid Utama: Kiri (Pemilih Perangkat, Kamera & Scanner USB/Wireless), Kanan (Status & Live Feed) -->
+    <!-- Grid Utama: Kiri (Kamera & Scanner USB/Wireless), Kanan (Status & Live Feed) -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
 
       <!-- Kolom Kiri -->
       <div class="lg:col-span-7 space-y-3.5">
         <div id="cameraCard" class="bg-slate-900 rounded-2xl border-2 border-emerald-500/60 p-3.5 space-y-3 shadow-xl transition-colors">
-
-          <!-- Sakelar Pemilih Mode Perangkat (USB/Wireless vs Kamera) -->
-          <div class="grid grid-cols-2 gap-1.5 bg-slate-950 p-1.5 rounded-xl border border-slate-800">
-            <button type="button" id="btnDeviceUsb" onclick="setDeviceMode('USB')" class="py-2 px-3 rounded-lg font-extrabold text-xs bg-emerald-600 text-white shadow transition flex items-center justify-center gap-2">
-              <i class="fa-solid fa-barcode"></i> USB / Wireless Scanner
-            </button>
-            <button type="button" id="btnDeviceCam" onclick="setDeviceMode('CAMERA')" class="py-2 px-3 rounded-lg font-extrabold text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-2">
-              <i class="fa-solid fa-camera"></i> Kamera Live
-            </button>
+          <div class="flex items-center justify-between text-xs gap-2">
+            <span id="camStatusLabel" class="inline-flex items-center gap-1.5 font-bold text-emerald-400">
+              <span id="camStatusDot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+              <span id="camStatusText">Menyiapkan Kamera...</span>
+            </span>
+            <select id="cameraSelect" onchange="startCamera()" class="bg-slate-800 border border-slate-700 text-slate-200 text-xs rounded-xl px-2.5 py-1.5 max-w-[190px] sm:max-w-[230px] truncate">
+              <option value="">Memuat kamera...</option>
+            </select>
           </div>
 
-          <!-- Area Khusus Mode Kamera Live -->
-          <div id="cameraSectionWrapper" class="hidden space-y-3">
-            <div class="flex items-center justify-between text-xs gap-2">
-              <span id="camStatusLabel" class="inline-flex items-center gap-1.5 font-bold text-emerald-400">
-                <span id="camStatusDot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
-                <span id="camStatusText">Kamera Nonaktif</span>
-              </span>
-              <select id="cameraSelect" onchange="startCamera()" class="bg-slate-800 border border-slate-700 text-slate-200 text-xs rounded-xl px-2.5 py-1.5 max-w-[190px] sm:max-w-[230px] truncate">
-                <option value="">Memuat kamera...</option>
-              </select>
-            </div>
+          <!-- Kontainer Video -->
+          <div class="relative rounded-2xl overflow-hidden bg-black h-[260px] sm:h-[310px] flex items-center justify-center">
+            <video id="videoPreview" playsinline autoplay muted class="hidden"></video>
+            <canvas id="scanCanvas" class="hidden"></canvas>
 
-            <!-- Kontainer Video -->
-            <div class="relative rounded-2xl overflow-hidden bg-black h-[260px] sm:h-[310px] flex items-center justify-center">
-              <video id="videoPreview" playsinline autoplay muted class="hidden"></video>
-              <canvas id="scanCanvas" class="hidden"></canvas>
-
-              <!-- Bingkai Target Scan -->
-              <div id="scanTargetBox" class="hidden absolute inset-0 pointer-events-none flex items-center justify-center">
-                <div id="targetFrame" class="w-52 h-52 sm:w-56 sm:h-56 border-2 border-emerald-400/80 rounded-2xl relative shadow-[0_0_0_9999px_rgba(2,6,23,0.45)]">
-                  <div id="laserLine" class="scan-laser"></div>
-                </div>
-              </div>
-
-              <div id="cameraPlaceholder" class="text-center p-6 space-y-2">
-                <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-2xl">
-                  <i class="fa-solid fa-camera"></i>
-                </div>
-                <p class="text-xs text-slate-400">Tekan tombol di bawah untuk menyalakan kamera.</p>
+            <!-- Bingkai Target Scan -->
+            <div id="scanTargetBox" class="hidden absolute inset-0 pointer-events-none flex items-center justify-center">
+              <div id="targetFrame" class="w-52 h-52 sm:w-56 sm:h-56 border-2 border-emerald-400/80 rounded-2xl relative shadow-[0_0_0_9999px_rgba(2,6,23,0.45)]">
+                <div id="laserLine" class="scan-laser"></div>
               </div>
             </div>
 
-            <div class="grid grid-cols-2 gap-2">
-              <button type="button" onclick="startCamera()" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow transition flex items-center justify-center gap-1.5">
-                <i class="fa-solid fa-play"></i> Nyalakan Kamera
-              </button>
-              <button type="button" onclick="stopCamera()" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition flex items-center justify-center gap-1.5">
-                <i class="fa-solid fa-stop"></i> Hentikan Kamera
-              </button>
+            <div id="cameraPlaceholder" class="text-center p-6 space-y-2">
+              <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-2xl">
+                <i class="fa-solid fa-camera"></i>
+              </div>
+              <p class="text-xs text-slate-400">Tekan tombol di bawah untuk menyalakan kamera atau arahkan scanner USB/Wireless.</p>
             </div>
           </div>
 
-          <!-- Banner Status Mode USB / Wireless Multi-Scanner -->
-          <div id="usbModeBanner" class="bg-slate-950/80 border border-emerald-500/30 rounded-2xl p-4 flex items-center gap-3.5">
-            <div class="w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-2xl shrink-0">
-              <i class="fa-solid fa-barcode"></i>
-            </div>
-            <div class="space-y-0.5 text-xs">
-              <p class="font-extrabold text-emerald-300">Mode Multi-Scanner USB / Wireless Aktif</p>
-              <p class="text-slate-400 leading-relaxed">Kamera dimatikan otomatis agar laptop ringan. Kotak input di bawah dikunci fokus otomatis untuk menerima scan dari 2 alat scanner secara bergantian/beruntun.</p>
-            </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="startCamera()" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow transition flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-play"></i> Nyalakan Kamera
+            </button>
+            <button type="button" onclick="stopCamera()" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-stop"></i> Hentikan Kamera
+            </button>
           </div>
 
           <!-- Input Scanner USB / Wireless / Manual -->
-          <div id="hwInputContainer" class="space-y-2">
+          <div class="pt-2.5 border-t border-slate-800 space-y-1.5">
             <div class="flex items-center justify-between text-[11px] text-slate-400">
-              <span class="font-semibold text-slate-300">
-                <i class="fa-solid fa-keyboard text-emerald-400 mr-1"></i>Input Scanner USB / Wireless (Auto-Fokus)
-              </span>
-              <span id="lastHwSource" class="font-mono text-[10px] text-emerald-400">Fokus Terkunci • Siap Scan</span>
+              <span><i class="fa-solid fa-barcode text-emerald-400 mr-1"></i>Scanner USB / Wireless (1–5 Alat) & Input Manual</span>
+              <span id="lastHwSource" class="font-mono text-[10px] text-slate-500">Siap terima Enter/Tab</span>
             </div>
             <form onsubmit="handleManualInput(event)" class="flex gap-2">
-              <input type="text" id="manualCodeInput" autocomplete="off" autofocus placeholder="Arahkan 2 Scanner ke kartu siswa/guru atau ketik NIS/NIP..." class="flex-1 px-4 py-3.5 rounded-xl bg-slate-800 border-2 border-emerald-500/60 text-white text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-400" />
-              <button type="submit" class="px-5 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs shrink-0">Kirim</button>
+              <input type="text" id="manualCodeInput" autocomplete="off" placeholder="Scan QR/Barcode (USB/Wireless) atau ketik NIS/NIP..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <button type="submit" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shrink-0">Kirim</button>
             </form>
           </div>
-
         </div>
       </div>
 
@@ -192,7 +164,7 @@
             </div>
             <div class="min-w-0 flex-1">
               <span id="resultBadge" class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">MENUNGGU SCAN</span>
-              <h2 id="resultTitle" class="font-extrabold text-sm text-white truncate mt-0.5">Arahkan Kartu ke Scanner</h2>
+              <h2 id="resultTitle" class="font-extrabold text-sm text-white truncate mt-0.5">Arahkan QR Code atau Scanner</h2>
               <p id="resultDesc" class="text-xs text-slate-400 truncate">Otomatis tersimpan ke Spreadsheet sekolah</p>
             </div>
           </div>
@@ -261,12 +233,10 @@
 
   <script>
     const GAS_URL_KEY = "smp_pembangunan_gas_webapp_url";
-    const DEVICE_MODE_KEY = "smp_pembangunan_device_mode_v1";
     const DAILY_LOCK_PREFIX = "smp_pembangunan_absen_harian_";
     const DIRECTORY_CACHE_KEY = "smp_pembangunan_directory_v1";
     let localDirectoryMap = {};
 
-    let deviceMode = "USB"; // Default ke USB / Wireless Scanner
     let scanMode = "IN";
     let isAutoScheduleMode = true;
     let todayScheduleConfig = {
@@ -295,57 +265,10 @@
     let livePollTimer = null;
     let isFetchingLiveFeed = false;
 
-    // Buffer khusus input scanner USB / Wireless
+    // Buffer khusus input scanner USB / Wireless (mendukung sampai 5 alat berurutan/antrean)
     let hwScanBuffer = "";
     let hwLastKeyTime = 0;
     let hwFlushTimer = null;
-
-    function focusScannerInput() {
-      if (deviceMode !== "USB") return;
-      if (isModalOpen("configModal")) return;
-      const inp = document.getElementById("manualCodeInput");
-      if (inp && document.activeElement !== inp) {
-        inp.focus();
-      }
-    }
-
-    async function setDeviceMode(mode) {
-      deviceMode = mode === "CAMERA" ? "CAMERA" : "USB";
-      try {
-        localStorage.setItem(DEVICE_MODE_KEY, deviceMode);
-      } catch (e) {}
-
-      const btnUsb = document.getElementById("btnDeviceUsb");
-      const btnCam = document.getElementById("btnDeviceCam");
-      const camWrapper = document.getElementById("cameraSectionWrapper");
-      const usbBanner = document.getElementById("usbModeBanner");
-      const hwContainer = document.getElementById("hwInputContainer");
-      const manualInput = document.getElementById("manualCodeInput");
-
-      if (deviceMode === "USB") {
-        btnUsb.className = "py-2 px-3 rounded-lg font-extrabold text-xs bg-emerald-600 text-white shadow transition flex items-center justify-center gap-2";
-        btnCam.className = "py-2 px-3 rounded-lg font-extrabold text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-2";
-        camWrapper.classList.add("hidden");
-        usbBanner.classList.remove("hidden");
-        hwContainer.classList.remove("pt-2.5", "border-t", "border-slate-800");
-        manualInput.className = "flex-1 px-4 py-3.5 rounded-xl bg-slate-800 border-2 border-emerald-500/60 text-white text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-400";
-        updateHwSourceLabel("Fokus Terkunci • Siap Scan");
-
-        stopCamera();
-        setTimeout(focusScannerInput, 50);
-      } else {
-        btnCam.className = "py-2 px-3 rounded-lg font-extrabold text-xs bg-emerald-600 text-white shadow transition flex items-center justify-center gap-2";
-        btnUsb.className = "py-2 px-3 rounded-lg font-extrabold text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-2";
-        camWrapper.classList.remove("hidden");
-        usbBanner.classList.add("hidden");
-        hwContainer.classList.add("pt-2.5", "border-t", "border-slate-800");
-        manualInput.className = "flex-1 px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500";
-        updateHwSourceLabel("Kamera + Scanner Cadangan");
-
-        await populateCameras();
-        startCamera();
-      }
-    }
 
     function loadDirectoryFromCache() {
       try {
@@ -419,7 +342,6 @@
         updateHwSourceLabel(`${sourceLabel} • ${userDisp.nama}`);
         submitScanEntry(code, sourceLabel);
       }
-      focusScannerInput();
     }
 
     function setupHardwareScannerListener() {
@@ -438,22 +360,7 @@
             }
           }
         });
-
-        manualInput.addEventListener("blur", function() {
-          if (deviceMode === "USB" && !isModalOpen("configModal")) {
-            setTimeout(focusScannerInput, 120);
-          }
-        });
       }
-
-      document.addEventListener("click", function(e) {
-        if (deviceMode === "USB" && !isModalOpen("configModal")) {
-          const tag = e.target ? e.target.tagName.toLowerCase() : "";
-          if (tag !== "button" && tag !== "input" && tag !== "select") {
-            focusScannerInput();
-          }
-        }
-      });
 
       window.addEventListener("keydown", function(e) {
         if (isModalOpen("configModal")) return;
@@ -576,9 +483,8 @@
       evaluateAutoScanMode();
       setInterval(evaluateAutoScanMode, 10000);
       startLiveFeedPolling();
-
-      const savedDeviceMode = localStorage.getItem(DEVICE_MODE_KEY) || "USB";
-      await setDeviceMode(savedDeviceMode);
+      await populateCameras();
+      startCamera();
     });
 
     function getGasUrl() {
@@ -594,11 +500,6 @@
       const modal = document.getElementById("configModal");
       modal.classList.toggle("hidden");
       modal.classList.toggle("flex");
-      if (modal.classList.contains("hidden")) {
-        focusScannerInput();
-      } else {
-        document.getElementById("gasUrlInput").focus();
-      }
     }
 
     function saveGasUrl() {
@@ -632,7 +533,6 @@
       if (isAutoScheduleMode) {
         evaluateAutoScanMode();
       }
-      focusScannerInput();
     }
 
     function minutesToHHMM(totalMins) {
@@ -696,7 +596,6 @@
         laserLine.style.background = "#3b82f6";
         laserLine.style.boxShadow = "0 0 12px #3b82f6, 0 0 20px #3b82f6";
       }
-      focusScannerInput();
     }
 
     // ==================== AUDIO ENGINE: HARPA & MARIMBA LEMBUT (Cmaj9) ====================
@@ -811,7 +710,6 @@
         unlockScannerAudio();
         playBeep(true);
       }
-      focusScannerInput();
     }
 
     function playWebAudioChime(isSuccess) {
@@ -897,7 +795,6 @@
     }
 
     async function startCamera() {
-      if (deviceMode !== "CAMERA") return;
       unlockScannerAudio();
       stopCamera();
       const video = document.getElementById("videoPreview");
@@ -967,6 +864,7 @@
         let detectedValue = "";
 
         try {
+          // 1. Coba native BarcodeDetector jika tersedia
           if (nativeDetector) {
             const barcodes = await nativeDetector.detect(video);
             if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
@@ -974,10 +872,12 @@
             }
           }
 
+          // 2. Selalu jalankan jsQR sebagai cadangan utama jika nativeDetector kosong
           if (!detectedValue && typeof jsQR !== "undefined") {
             const vw = video.videoWidth;
             const vh = video.videoHeight;
             if (vw > 0 && vh > 0) {
+              // Bergantian antara pembacaan area penuh & area tengah agar akurat di segala jarak
               const useFullFrame = (frameCount % 2 === 0);
               const targetSize = 400;
               canvas.width = targetSize;
@@ -1035,7 +935,6 @@
       if (!code) return;
       inp.value = "";
       submitScanEntry(code, "Scanner USB/Wireless");
-      focusScannerInput();
     }
 
     function updateSyncBadge() {
@@ -1234,7 +1133,6 @@
         notifTimeout = null;
       }
       isProcessingRequest = false;
-      focusScannerInput();
     }
 
     function showResult(type, badgeText, titleText, descText) {
@@ -1279,13 +1177,11 @@
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
         fetchLiveAttendanceFeed(false);
-        focusScannerInput();
       }
     });
 
     window.addEventListener("focus", () => {
       fetchLiveAttendanceFeed(false);
-      focusScannerInput();
     });
 
     async function fetchLiveAttendanceFeed(isManual = false) {
