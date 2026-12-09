@@ -1834,7 +1834,7 @@
       liveFetchController = new AbortController();
       const abortTimer = setTimeout(() => {
         try { liveFetchController.abort(); } catch (e) {}
-      }, 6500);
+      }, 15000);
 
       const icon = document.getElementById("liveRefreshIcon");
       if (icon && isManual) icon.classList.add("fa-spin");
