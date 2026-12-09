@@ -495,6 +495,7 @@
     let ttsQueue = [];
     let isSpeakingTts = false;
     let ttsWatchdogTimer = null;
+    let activeTtsUtterance = null;
 
     function speakIndonesian(text) {
       if (!ttsEnabled || !soundEnabled) return;
@@ -514,38 +515,65 @@
       isSpeakingTts = true;
 
       const phrase = ttsQueue.shift();
-      const utter = new SpeechSynthesisUtterance(phrase);
-      utter.lang = "id-ID";
-      if (!preferredIdVoice) loadIndonesianVoice();
-      if (preferredIdVoice) {
-        utter.voice = preferredIdVoice;
-      }
-      utter.rate = 1.05;
-      utter.pitch = 1.0;
-      utter.volume = 1.0;
 
-      const finishSpeech = () => {
-        if (ttsWatchdogTimer) {
-          clearTimeout(ttsWatchdogTimer);
-          ttsWatchdogTimer = null;
+      // Beri jeda 320ms agar nada chime selesai lebih dulu dan tidak memotong suara nama
+      setTimeout(() => {
+        if (!ttsEnabled || !soundEnabled) {
+          isSpeakingTts = false;
+          ttsQueue = [];
+          return;
         }
-        isSpeakingTts = false;
-        processTtsQueue();
-      };
 
-      utter.onend = finishSpeech;
-      utter.onerror = finishSpeech;
+        const utter = new SpeechSynthesisUtterance(phrase);
+        activeTtsUtterance = utter; // Kunci objek di memori agar tidak terpotong Garbage Collector browser
+        utter.lang = "id-ID";
+        if (!preferredIdVoice) loadIndonesianVoice();
+        if (preferredIdVoice) {
+          utter.voice = preferredIdVoice;
+        }
+        utter.rate = 1.0;
+        utter.pitch = 1.0;
+        utter.volume = 1.0;
 
-      ttsWatchdogTimer = setTimeout(() => {
-        try { window.speechSynthesis.cancel(); } catch (e) {}
-        finishSpeech();
-      }, 3500);
+        let finished = false;
+        const finishSpeech = () => {
+          if (finished) return;
+          finished = true;
+          if (ttsWatchdogTimer) {
+            clearTimeout(ttsWatchdogTimer);
+            ttsWatchdogTimer = null;
+          }
+          activeTtsUtterance = null;
+          isSpeakingTts = false;
+          setTimeout(processTtsQueue, 120);
+        };
 
-      try {
-        window.speechSynthesis.speak(utter);
-      } catch (e) {
-        finishSpeech();
-      }
+        // Batas tunggu awal 6 detik saat server suara cloud Google sedang buffering
+        ttsWatchdogTimer = setTimeout(() => {
+          try { window.speechSynthesis.cancel(); } catch (e) {}
+          finishSpeech();
+        }, 6000);
+
+        // Hitung ulang batas waktu setelah suara benar-benar mulai berbunyi sesuai panjang nama
+        utter.onstart = () => {
+          if (ttsWatchdogTimer) clearTimeout(ttsWatchdogTimer);
+          const dynamicDuration = Math.max(5500, phrase.length * 130);
+          ttsWatchdogTimer = setTimeout(() => {
+            try { window.speechSynthesis.cancel(); } catch (e) {}
+            finishSpeech();
+          }, dynamicDuration);
+        };
+
+        utter.onend = finishSpeech;
+        utter.onerror = finishSpeech;
+
+        try {
+          window.speechSynthesis.resume();
+          window.speechSynthesis.speak(utter);
+        } catch (e) {
+          finishSpeech();
+        }
+      }, 320);
     }
 
     function updateTtsButtonUI() {
