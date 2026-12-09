@@ -268,7 +268,7 @@
     const DIRECTORY_CACHE_KEY = "smp_pembangunan_directory_v1";
     let localDirectoryMap = {};
 
-    let deviceMode = "USB"; // Default ke USB / Wireless Scanner
+    let deviceMode = "USB";
     let scanMode = "IN";
     let isAutoScheduleMode = true;
     let todayScheduleConfig = {
@@ -298,7 +298,6 @@
     let postScanRefreshTimer = null;
     let isFetchingLiveFeed = false;
 
-    // Buffer khusus input scanner USB / Wireless
     let hwScanBuffer = "";
     let hwLastKeyTime = 0;
     let hwFlushTimer = null;
@@ -379,6 +378,29 @@
       try {
         localStorage.setItem(DIRECTORY_CACHE_KEY, JSON.stringify(map));
       } catch (e) {}
+    }
+
+    function mergeDirectoryFromRows(rows) {
+      if (!Array.isArray(rows)) return;
+      let changed = false;
+      rows.forEach(row => {
+        const idKey = String(row.idUser || row.nisNip || row.kode || "").trim().toUpperCase();
+        const nama = String(row.nama || "").trim();
+        const info = String(row.kelasJabatan || row.kelas || "").trim();
+        if (idKey && nama && !localDirectoryMap[idKey]) {
+          localDirectoryMap[idKey] = {
+            id: idKey,
+            nama: nama,
+            kelasJabatan: info
+          };
+          changed = true;
+        }
+      });
+      if (changed) {
+        try {
+          localStorage.setItem(DIRECTORY_CACHE_KEY, JSON.stringify(localDirectoryMap));
+        } catch (e) {}
+      }
     }
 
     function resolveUserDisplay(code) {
@@ -738,7 +760,6 @@
       focusScannerInput();
     }
 
-    // ==================== AUDIO ENGINE: HARPA & MARIMBA LEMBUT (Cmaj9) ====================
     const CHIME_SUCCESS_NOTES = [
       { freq: 329.63, start: 0.000, duration: 0.55, decay: 6.5, gain: 0.85 },
       { freq: 392.00, start: 0.075, duration: 0.55, decay: 6.2, gain: 0.85 },
@@ -1193,8 +1214,25 @@
           .then(res => {
             if (res.success) {
               const srvData = res.data || {};
-              const namaLengkap = srvData.nama
-                ? `${srvData.nama}${srvData.kelasJabatan ? ` (${srvData.kelasJabatan})` : ""}`
+              const realNama = String(srvData.nama || "").trim();
+              const realKelas = String(srvData.kelasJabatan || "").trim();
+
+              if (realNama) {
+                const key = String(job.code || "").trim().toUpperCase();
+                if (key) {
+                  localDirectoryMap[key] = {
+                    id: key,
+                    nama: realNama,
+                    kelasJabatan: realKelas || (localDirectoryMap[key] ? localDirectoryMap[key].kelasJabatan : "")
+                  };
+                  try {
+                    localStorage.setItem(DIRECTORY_CACHE_KEY, JSON.stringify(localDirectoryMap));
+                  } catch (e) {}
+                }
+              }
+
+              const namaLengkap = realNama
+                ? `${realNama}${realKelas ? ` (${realKelas})` : ""}`
                 : resolveUserDisplay(job.code).displayTitle;
 
               const lateInfo = checkLateStatus(
@@ -1225,12 +1263,12 @@
                 fullMsg
               );
 
-              if (lateInfo.isLate && job.mode === "IN") {
+              if (realNama && isModalOpen("notifOverlay")) {
                 showSuccessModal(
                   job.mode,
-                  srvData.nama || resolveUserDisplay(job.code).nama,
-                  srvData.kelasJabatan || resolveUserDisplay(job.code).kelasJabatan,
-                  `Tercatat ${job.modeLabel} pukul ${srvData.jamMasuk || job.waktuScan} WIB`,
+                  realNama,
+                  realKelas,
+                  `Tercatat ${job.modeLabel} pukul ${srvData.jamMasuk || srvData.waktu || job.waktuScan} WIB`,
                   lateInfo
                 );
               }
@@ -1444,6 +1482,7 @@
           if (Array.isArray(res.directory)) {
             saveDirectoryToCache(res.directory);
           }
+          mergeDirectoryFromRows(res.data);
           if (res.schedule) {
             todayScheduleConfig = Object.assign(todayScheduleConfig, res.schedule);
             evaluateAutoScanMode();
