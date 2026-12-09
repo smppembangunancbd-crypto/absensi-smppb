@@ -957,6 +957,33 @@
       }
     }
 
+    function hasClockedInToday(code) {
+      const normalized = String(code || "").trim().toUpperCase();
+      if (!normalized) return false;
+      if (hasAttendedToday(normalized, "IN")) return true;
+
+      const altNoZero = normalized.replace(/^0+/, "");
+      if (altNoZero && hasAttendedToday(altNoZero, "IN")) return true;
+
+      let canonicalId = "";
+      const found = localDirectoryMap[normalized] || (altNoZero ? localDirectoryMap[altNoZero] : null);
+      if (found && found.id) {
+        canonicalId = String(found.id).trim().toUpperCase();
+        if (hasAttendedToday(canonicalId, "IN")) return true;
+      }
+
+      const inLiveFeed = sessionLogs.some(item =>
+        item.ok &&
+        item.mode === "IN" &&
+        (
+          item.rawCode === normalized ||
+          (altNoZero && item.rawCode === altNoZero) ||
+          (canonicalId && item.rawCode === canonicalId)
+        )
+      );
+      return inLiveFeed;
+    }
+
     if ("BarcodeDetector" in window) {
       try {
         nativeDetector = new BarcodeDetector({ formats: ["qr_code"] });
@@ -1466,6 +1493,19 @@
         return;
       }
 
+      if (scanMode === "OUT" && !hasClockedInToday(cleanCode)) {
+        playBeep(false);
+        const notInMsg = "Gagal: Belum melakukan Absen Masuk hari ini.";
+        showResult("error", "BELUM ABSEN MASUK", userDisplay.displayTitle, notInMsg);
+        showErrorModal(userDisplay.displayTitle, notInMsg);
+        if (userDisplay.foundInCache) {
+          speakIndonesian(`Maaf, ${spokenName}, belum absen masuk.`);
+        }
+        lastScannedCode = cleanCode;
+        lastScannedTime = Date.now();
+        return;
+      }
+
       const gasUrl = getGasUrl();
       if (!gasUrl || !gasUrl.startsWith("http")) {
         playBeep(false);
@@ -1658,10 +1698,12 @@
                 unmarkAttendedToday(job.code, job.mode);
               }
               playBeep(false);
-              const errMsg = itemRes.message || "Kartu tidak terdaftar di database.";
+              const errMsg = itemRes.message || "Kartu tidak terdaftar atau belum absen masuk.";
               const dispObj = resolveUserDisplay(job.code);
               const spokenErrName = cleanNameForSpeech(dispObj.nama);
-              updateHistoryItem(job.logId, dispObj.displayTitle, errMsg, false);
+
+              removeHistoryItem(job.logId);
+
               showResult("error", "DITOLAK SERVER", dispObj.displayTitle, errMsg);
               showErrorModal(dispObj.displayTitle, errMsg);
               speakIndonesian(`Maaf, ${spokenErrName}, absen gagal.`);
@@ -2149,6 +2191,16 @@
         target.ok = ok;
         target.isOptimistic = false;
         target.statusLabel = ok ? (target.mode === "OUT" ? "PULANG" : "MASUK") : "Gagal";
+        renderHistoryList();
+      }
+    }
+
+    function removeHistoryItem(logId) {
+      const idx = sessionLogs.findIndex(item => item.id === logId);
+      if (idx !== -1) {
+        sessionLogs.splice(idx, 1);
+        knownRowKeys.delete(logId);
+        saveLiveFeedCache(sessionLogs);
         renderHistoryList();
       }
     }
