@@ -231,57 +231,6 @@
     </div>
   </div>
 
-  const DIRECTORY_CACHE_KEY = "smp_pembangunan_directory_v1";
-  let localDirectoryMap = {};
-  
-  function loadDirectoryFromCache() {
-    try {
-      const raw = localStorage.getItem(DIRECTORY_CACHE_KEY);
-      if (raw) {
-        localDirectoryMap = JSON.parse(raw) || {};
-      }
-    } catch (e) {
-      localDirectoryMap = {};
-    }
-  }
-  
-  function saveDirectoryToCache(dirArray) {
-    if (!Array.isArray(dirArray)) return;
-    const map = {};
-    dirArray.forEach(item => {
-      const idKey = String(item.id || "").trim().toUpperCase();
-      const qrKey = String(item.qrCode || item.id || "").trim().toUpperCase();
-      const infoObj = {
-        id: item.id,
-        nama: item.nama || idKey,
-        kelasJabatan: item.info || ""
-      };
-      if (idKey) map[idKey] = infoObj;
-      if (qrKey) map[qrKey] = infoObj;
-    });
-    localDirectoryMap = map;
-    try {
-      localStorage.setItem(DIRECTORY_CACHE_KEY, JSON.stringify(map));
-    } catch (e) {}
-  }
-  
-  function resolveUserDisplay(code) {
-    const key = String(code || "").trim().toUpperCase();
-    const found = localDirectoryMap[key];
-    if (found) {
-      return {
-        nama: found.nama,
-        kelasJabatan: found.kelasJabatan,
-        displayTitle: found.kelasJabatan ? `${found.nama} (${found.kelasJabatan})` : found.nama
-      };
-    }
-    return {
-      nama: `Peserta (${code})`,
-      kelasJabatan: "Memuat data...",
-      displayTitle: `Peserta (${code})`
-    };
-  }
-  
   <script>
     const GAS_URL_KEY = "smp_pembangunan_gas_webapp_url";
     const DAILY_LOCK_PREFIX = "smp_pembangunan_absen_harian_";
@@ -925,117 +874,120 @@
     function submitScanEntry(code, sourceLabel = "Scanner USB/Wireless") {
       const cleanCode = String(code || "").trim();
       if (!cleanCode) return;
-    
+
       const modeLabel = scanMode === "IN" ? "MASUK" : "PULANG";
-      const userDisplay = resolveUserDisplay(cleanCode);
-    
+
       if (hasAttendedToday(cleanCode, scanMode)) {
         playBeep(false);
-        const alreadyMsg = `Sudah melakukan Absen ${modeLabel} hari ini.`;
-        showResult("error", `SUDAH ABSEN ${modeLabel}`, userDisplay.displayTitle, alreadyMsg);
-        showErrorModal(userDisplay.displayTitle, alreadyMsg);
+        const alreadyMsg = `Sudah melakukan Absen ${modeLabel} hari ini (maksimal 1x per hari).`;
+        showResult("error", `SUDAH ABSEN ${modeLabel}`, `Kode: ${cleanCode}`, alreadyMsg);
+        showErrorModal(cleanCode, alreadyMsg);
         lastScannedCode = cleanCode;
         lastScannedTime = Date.now();
         return;
       }
-    
+
       const gasUrl = getGasUrl();
       if (!gasUrl || !gasUrl.startsWith("http")) {
         playBeep(false);
-        showResult("error", "URL BELUM DIATUR", "Gagal Mengirim Scan", "Klik tombol 'URL GAS' di kanan atas.");
+        showResult("error", "URL BELUM DIATUR", "Gagal Mengirim Scan", "Klik tombol 'URL GAS' di kanan atas dan tempelkan link Web App Anda.");
         toggleConfigModal();
         return;
       }
-    
-      const nowObj = new Date();
-      const hh = String(nowObj.getHours()).padStart(2, "0");
-      const mm = String(nowObj.getMinutes()).padStart(2, "0");
-      const ss = String(nowObj.getSeconds()).padStart(2, "0");
-      const waktuScanAktual = `${hh}:${mm}`; // Waktu presisi saat kartu dipindai
-      const timeNowDisplay = `${hh}:${mm}:${ss}`;
-    
-      markAttendedToday(cleanCode, scanMode, waktuScanAktual);
+
+      const timeNow = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      markAttendedToday(cleanCode, scanMode, timeNow);
       playBeep(true);
-    
-      const instantMsg = `Absen ${modeLabel} pukul ${waktuScanAktual} WIB`;
-      showResult("success", `TERCATAT • ${modeLabel}`, userDisplay.displayTitle, instantMsg);
-      showSuccessModal(scanMode, userDisplay.nama, userDisplay.kelasJabatan, `Tercatat ${modeLabel} pukul ${waktuScanAktual} WIB`);
-    
+
+      const instantMsg = `Absen ${modeLabel} tercatat (${timeNow}) • Menyimpan ke Spreadsheet...`;
+      showResult("success", `TERCATAT • ${modeLabel}`, `ID: ${cleanCode}`, instantMsg);
+      
+      // Selalu tampilkan notifikasi modal untuk setiap scan masuk/pulang (termasuk saat berurutan cepat)
+      showSuccessModal(scanMode, `ID: ${cleanCode}`, `Absen ${modeLabel} Berhasil (${timeNow})`);
+
       const logId = Date.now() + "_" + Math.random().toString(36).slice(2, 6);
-      prependHistory(waktuScanAktual, userDisplay.displayTitle, `Absen ${modeLabel} • ${sourceLabel}`, true, logId);
-    
+      prependHistory(timeNow, `ID: ${cleanCode}`, `Absen ${modeLabel} • ${sourceLabel} • Mengirim...`, true, logId);
+
       syncQueue.push({
         logId,
         code: cleanCode,
         mode: scanMode,
         modeLabel,
         sourceLabel,
-        waktuScan: waktuScanAktual,
+        timeNow,
         gasUrl
       });
       updateSyncBadge();
       processSyncQueue();
-    
+
       lastScannedCode = cleanCode;
       lastScannedTime = Date.now();
     }
 
-    let activeSyncWorkers = 0;
-    const MAX_PARALLEL_WORKERS = 3;
-    
-    function processSyncQueue() {
-      while (activeSyncWorkers < MAX_PARALLEL_WORKERS && syncQueue.length > 0) {
-        const job = syncQueue.shift();
-        activeSyncWorkers++;
+    async function processSyncQueue() {
+      if (isSyncWorkerRunning || syncQueue.length === 0) return;
+      isSyncWorkerRunning = true;
+
+      while (syncQueue.length > 0) {
+        const job = syncQueue[0];
         updateSyncBadge();
-    
-        fetch(job.gasUrl, {
-          method: "POST",
-          redirect: "follow",
-          cache: "no-store",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({
-            idUser: job.code,
-            mode: job.mode,
-            metode: job.sourceLabel || "Scanner USB/Wireless",
-            waktuOverride: job.waktuScan
-          })
-        })
-          .then(response => response.json())
-          .then(res => {
-            if (res.success) {
-              const namaLengkap = res.data ? `${res.data.nama} (${res.data.kelasJabatan})` : job.code;
-              const fullMsg = res.message || `Absen ${job.modeLabel} tersimpan (${job.waktuScan})`;
-              updateHistoryItem(job.logId, namaLengkap, fullMsg, true);
-              showResult("success", `TERSIMPAN • ${job.modeLabel}`, namaLengkap, fullMsg);
-            } else {
-              const lowerMsg = String(res.message || "").toLowerCase();
-              if (!lowerMsg.includes("sudah") && !lowerMsg.includes("telah")) {
-                unmarkAttendedToday(job.code, job.mode);
-              }
-              playBeep(false);
-              const errMsg = res.message || "Kartu tidak terdaftar di database.";
-              updateHistoryItem(job.logId, `Gagal: ${job.code}`, errMsg, false);
-              showResult("error", "DITOLAK SERVER", resolveUserDisplay(job.code).displayTitle, errMsg);
-              showErrorModal(resolveUserDisplay(job.code).displayTitle, errMsg);
-            }
-          })
-          .catch(() => {
-            // Kembalikan ke antrean jika koneksi terputus sementara agar tidak hilang
-            syncQueue.unshift(job);
-          })
-          .finally(() => {
-            activeSyncWorkers--;
-            updateSyncBadge();
-            if (syncQueue.length > 0) {
-              setTimeout(processSyncQueue, 150);
-            } else if (activeSyncWorkers === 0) {
-              fetchLiveAttendanceFeed(false);
-            }
+
+        try {
+          const response = await fetch(job.gasUrl, {
+            method: "POST",
+            redirect: "follow",
+            cache: "no-store",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+              idUser: job.code,
+              mode: job.mode,
+              metode: job.sourceLabel || "Scanner USB/Wireless"
+            })
           });
+
+          const res = await response.json();
+
+          if (res.success) {
+            const namaLengkap = res.data ? `${res.data.nama} (${res.data.kelasJabatan})` : job.code;
+            const fullMsg = res.message || `Absen ${job.modeLabel} tersimpan (${job.timeNow})`;
+            
+            updateHistoryItem(job.logId, namaLengkap, fullMsg, true);
+            showResult("success", `TERSIMPAN • ${job.modeLabel}`, namaLengkap, fullMsg);
+
+            // Perbarui nama pada modal notifikasi jika masih terbuka atau tampilkan konfirmasi nama asli seperti Kiosk
+            const notifNameEl = document.getElementById("notifName");
+            const notifDetailEl = document.getElementById("notifDetail");
+            if (notifNameEl && notifNameEl.textContent === `ID: ${job.code}`) {
+              notifNameEl.textContent = namaLengkap;
+              if (notifDetailEl) notifDetailEl.textContent = fullMsg;
+            }
+          } else {
+            const lowerMsg = String(res.message || "").toLowerCase();
+            if (!lowerMsg.includes("sudah") && !lowerMsg.includes("telah")) {
+              unmarkAttendedToday(job.code, job.mode);
+            }
+            playBeep(false);
+            const errMsg = res.message || "Kartu tidak terdaftar di database.";
+            updateHistoryItem(job.logId, `Gagal: ${job.code}`, errMsg, false);
+            showResult("error", "DITOLAK SERVER", `Kode: ${job.code}`, errMsg);
+            showErrorModal(job.code, errMsg);
+          }
+        } catch (err) {
+          unmarkAttendedToday(job.code, job.mode);
+          updateHistoryItem(job.logId, `Gagal Koneksi: ${job.code}`, "Gagal terhubung ke Spreadsheet", false);
+          showResult("error", "GANGGUAN KONEKSI", `Kode: ${job.code}`, "Gagal mengirim data ke Spreadsheet.");
+        }
+
+        syncQueue.shift();
+        updateSyncBadge();
       }
+
+      isSyncWorkerRunning = false;
+      // Langsung segarkan Live Feed dari server setelah antrean selesai agar sinkron 100% dengan Kiosk
+      fetchLiveAttendanceFeed(false);
     }
-    function showSuccessModal(mode, namaUser, kelasJabatan, detailText) {
+
+    function showSuccessModal(mode, namaUser, detailText) {
       const overlay = document.getElementById("notifOverlay");
       const card = document.getElementById("notifCard");
       const circle = document.getElementById("notifIconCircle");
@@ -1043,11 +995,11 @@
       const badge = document.getElementById("notifBadge");
       const nameEl = document.getElementById("notifName");
       const detailEl = document.getElementById("notifDetail");
-    
+
       const isLate = String(detailText).toLowerCase().includes("terlambat");
-      nameEl.innerHTML = `${namaUser}<span class="block text-sm font-bold text-emerald-400 mt-1">${kelasJabatan || ""}</span>`;
+      nameEl.textContent = namaUser;
       detailEl.textContent = detailText;
-    
+
       if (mode === "OUT") {
         card.className = "bg-slate-900 border-2 border-blue-500 rounded-3xl max-w-sm w-full p-7 text-center shadow-2xl space-y-4 transform transition-all scale-100";
         circle.className = "w-20 h-20 mx-auto rounded-full bg-blue-500 text-white flex items-center justify-center text-4xl shadow-lg shadow-blue-500/30";
@@ -1059,7 +1011,7 @@
         circle.className = "w-20 h-20 mx-auto rounded-full bg-amber-500 text-slate-950 flex items-center justify-center text-4xl shadow-lg shadow-amber-500/30";
         icon.className = "fa-solid fa-clock";
         badge.className = "inline-block px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-300";
-        badge.textContent = "ABSEN MASUK (TERLAMBAT)";
+        badge.textContent = "ABSEN MASUK BERHASIL (TERLAMBAT)";
       } else {
         card.className = "bg-slate-900 border-2 border-emerald-500 rounded-3xl max-w-sm w-full p-7 text-center shadow-2xl space-y-4 transform transition-all scale-100";
         circle.className = "w-20 h-20 mx-auto rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-4xl shadow-lg shadow-emerald-500/30";
@@ -1067,14 +1019,14 @@
         badge.className = "inline-block px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-emerald-500/20 text-emerald-300";
         badge.textContent = "ABSEN MASUK BERHASIL";
       }
-    
+
       overlay.classList.remove("hidden");
       overlay.classList.add("flex");
-    
+
       if (notifTimeout) clearTimeout(notifTimeout);
       notifTimeout = setTimeout(() => {
         hideNotifOverlay();
-      }, 850);
+      }, 900);
     }
 
     function showErrorModal(code, errorMsg) {
