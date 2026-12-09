@@ -303,12 +303,11 @@
     let inFlightBatchCount = 0;
     let knownRowKeys = new Set();
     let livePollTimer = null;
-    let currentPollIntervalMs = 4000;
+    let currentPollIntervalMs = 3000;
     let isFetchingLiveFeed = false;
     let liveFetchController = null;
     let hasLoadedDirectoryThisSession = false;
 
-    // Buffer khusus input scanner USB / Wireless
     let hwScanBuffer = "";
     let hwLastKeyTime = 0;
     let hwFlushTimer = null;
@@ -331,7 +330,7 @@
             localStorage.removeItem(k);
           }
         }
-        const cleanToSave = (logsArray || []).slice(0, 60).map(item => ({
+        const cleanToSave = (logsArray || []).slice(0, 120).map(item => ({
           id: item.id,
           rawCode: item.rawCode || "",
           mode: item.mode || "IN",
@@ -374,13 +373,13 @@
     function markConnectionHealthy() {
       consecutiveNetFails = 0;
       isServerWarmedUp = true;
-      currentPollIntervalMs = 4000;
+      currentPollIntervalMs = 3000;
       updateSyncBadge();
     }
 
     function markConnectionFailed() {
       consecutiveNetFails++;
-      currentPollIntervalMs = Math.min(12000, currentPollIntervalMs + 2000);
+      currentPollIntervalMs = Math.min(10000, currentPollIntervalMs + 2000);
       updateSyncBadge();
     }
 
@@ -435,7 +434,7 @@
             : "Offline • Siap Scan";
         } else {
           badge.className = "text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 animate-pulse";
-          badge.textContent = `Mengirim ${totalPending} data...`;
+          badge.textContent = `Menyimpan ${totalPending} data...`;
         }
         badge.classList.remove("hidden");
       } else {
@@ -958,7 +957,6 @@
 
       updateSyncBadge();
 
-      // Prioritaskan pengiriman antrean offline jika ada; jika kosong, hangatkan server via Live Feed
       if (syncQueue.length > 0) {
         processSyncQueue();
       } else {
@@ -1464,7 +1462,6 @@
         ? `Absen MASUK (Terlambat) pukul ${waktuScanAktual} WIB`
         : `Absen ${modeLabel} pukul ${waktuScanAktual} WIB`;
 
-      // Tampilkan langsung tanpa layar verifikasi
       showResult(
         "success",
         isLateLocal ? "TERCATAT • TERLAMBAT" : `TERCATAT • ${modeLabel}`,
@@ -1522,7 +1519,7 @@
       lastScannedTime = Date.now();
     }
 
-    // ==================== PENGIRIMAN PRIORITAS TINGGI KE GOOGLE SHEET ====================
+    // ==================== PENGIRIMAN BATCH CEPAT & LANGSUNG TERIMA LIVE FEED ====================
     function processSyncQueue() {
       if (!navigator.onLine) {
         consecutiveNetFails = 3;
@@ -1532,12 +1529,11 @@
 
       if (isSyncBatchRunning || syncQueue.length === 0) return;
 
-      // Hentikan GET liveFeed yang sedang jalan agar 100% bandwidth & lock server dipakai menyimpan absen
       if (isFetchingLiveFeed && liveFetchController) {
         try { liveFetchController.abort(); } catch (e) {}
       }
 
-      const batchJobs = syncQueue.splice(0, 25);
+      const batchJobs = syncQueue.splice(0, 30);
       saveSyncQueueToStorage();
 
       isSyncBatchRunning = true;
@@ -1554,7 +1550,6 @@
 
       let hadNetworkError = false;
 
-      // Tanpa AbortController & tanpa keepalive agar redirect GAS 302 berjalan mulus sampai selesai
       fetch(targetUrl, {
         method: "POST",
         redirect: "follow",
@@ -1587,7 +1582,6 @@
               const serverSaysLate = String(fullMsg).toLowerCase().includes("terlambat");
               const actualTime = (job.mode === "OUT" ? itemRes.data?.jamPulang : itemRes.data?.jamMasuk) || job.waktuScan;
 
-              // Simpan nama & kelas ke direktori lokal agar scan berikutnya 0ms
               const upperKey = String(job.code || "").trim().toUpperCase();
               if (upperKey && itemRes.data && itemRes.data.nama) {
                 localDirectoryMap[upperKey] = {
@@ -1600,7 +1594,6 @@
                 } catch (e) {}
               }
 
-              // Perbarui baris di Live Feed langsung menjadi TERSIMPAN tanpa menunggu GET ulang
               const statusText = job.mode === "OUT"
                 ? "Pulang • Tersimpan di Sheet"
                 : (serverSaysLate ? "Masuk • Terlambat" : "Masuk • Tersimpan di Sheet");
@@ -1647,11 +1640,17 @@
             }
           });
 
-          saveLiveFeedCache(sessionLogs);
+          // Jika server mengembalikan isi terbaru sheet Absensi, langsung selaraskan Live Feed
+          if (Array.isArray(res && res.liveFeed) && syncQueue.length === 0) {
+            mergeSpreadsheetLiveFeed(res.liveFeed, true);
+          } else {
+            saveLiveFeedCache(sessionLogs);
+          }
+
           const updEl = document.getElementById("liveLastUpdate");
           const dot = document.getElementById("liveDot");
           const nowStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-          if (updEl) updEl.textContent = `Live • ${nowStr}`;
+          if (updEl) updEl.textContent = `Sinkron Sheet • ${nowStr}`;
           if (dot) dot.className = "w-2 h-2 rounded-full bg-emerald-400 animate-pulse";
         })
         .catch(() => {
@@ -1665,7 +1664,7 @@
           inFlightBatchCount = 0;
           updateSyncBadge();
           if (syncQueue.length > 0 && navigator.onLine) {
-            setTimeout(processSyncQueue, hadNetworkError ? 1000 : 20);
+            setTimeout(processSyncQueue, hadNetworkError ? 900 : 15);
           }
         });
     }
@@ -1774,7 +1773,7 @@
       }
     }
 
-    // ==================== POLLING LIVE FEED ADAPTIF (ANTI-TUMPUK) ====================
+    // ==================== POLLING LIVE FEED ADAPTIF ====================
     function startLiveFeedPolling() {
       if (livePollTimer) clearTimeout(livePollTimer);
 
@@ -1782,7 +1781,7 @@
         if (!document.hidden && !isSyncBatchRunning && syncQueue.length === 0) {
           await fetchLiveAttendanceFeed(false);
         }
-        const nextDelay = document.hidden ? 12000 : currentPollIntervalMs;
+        const nextDelay = document.hidden ? 10000 : currentPollIntervalMs;
         livePollTimer = setTimeout(runLoop, nextDelay);
       };
 
@@ -1822,7 +1821,6 @@
       const updEl = document.getElementById("liveLastUpdate");
       const dot = document.getElementById("liveDot");
 
-      // Jangan ganggu server jika sedang mengirim data absen
       if (!isManual && (isSyncBatchRunning || syncQueue.length > 0)) return;
 
       if (!navigator.onLine) {
@@ -1856,7 +1854,6 @@
       isFetchingLiveFeed = true;
       liveFetchController = new AbortController();
 
-      // Beri waktu 30 detik pada cold start pertama agar tidak terputus prematur
       const timeoutMs = isServerWarmedUp ? 20000 : 30000;
       const abortTimer = setTimeout(() => {
         try { liveFetchController.abort(); } catch (e) {}
@@ -1907,20 +1904,19 @@
             evaluateAutoScanMode();
           }
           if (syncQueue.length === 0 && !isSyncBatchRunning) {
-            mergeSpreadsheetLiveFeed(rowsArray);
+            mergeSpreadsheetLiveFeed(rowsArray, false);
           }
           const nowStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-          if (updEl) updEl.textContent = `Live • ${nowStr}`;
+          if (updEl) updEl.textContent = `Live Sheet • ${nowStr}`;
           if (dot) dot.className = "w-2 h-2 rounded-full bg-emerald-400 animate-pulse";
         } else {
           if (updEl) updEl.textContent = res?.message || "Format JSON tidak sesuai";
           if (dot) dot.className = "w-2 h-2 rounded-full bg-amber-400";
         }
       } catch (e) {
-        // Jika dibatalkan sengaja karena ada scan masuk, jangan tampilkan error
         if (isSyncBatchRunning || syncQueue.length > 0) return;
 
-        currentPollIntervalMs = Math.min(12000, currentPollIntervalMs + 2000);
+        currentPollIntervalMs = Math.min(10000, currentPollIntervalMs + 2000);
         if (e && e.name === "AbortError") {
           if (updEl) updEl.textContent = isServerWarmedUp ? "Menyelaraskan..." : "Menyiapkan server GAS...";
           if (dot) dot.className = "w-2 h-2 rounded-full bg-amber-400";
@@ -1966,7 +1962,9 @@
       } catch (e) {}
     }
 
-    function mergeSpreadsheetLiveFeed(serverRows) {
+    function mergeSpreadsheetLiveFeed(serverRows, forceTrustServer = false) {
+      if (!forceTrustServer && (syncQueue.length > 0 || isSyncBatchRunning)) return;
+
       syncLocalLockWithSpreadsheet(serverRows);
 
       const serverKeys = new Set();
@@ -2006,7 +2004,11 @@
             title: titleDisplay,
             detail: detailPartsIn.join(" • "),
             ok: true,
-            statusLabel: ["Izin", "Sakit", "Dinas Luar"].includes(status) ? status.toUpperCase() : "MASUK",
+            statusLabel: ["Izin", "Sakit", "Dinas Luar"].includes(status)
+              ? status.toUpperCase()
+              : status.toLowerCase() === "terlambat"
+                ? "TERLAMBAT"
+                : "MASUK",
             isNew: isBrandNew && !isInitialLoad
           });
         }
@@ -2040,7 +2042,7 @@
       updatedServerLogs.sort((a, b) => String(b.sortTime).localeCompare(String(a.sortTime)));
 
       const pendingOptimistic = sessionLogs.filter(item => item.isOptimistic && (syncQueue.length > 0 || isSyncBatchRunning));
-      sessionLogs = [...pendingOptimistic, ...updatedServerLogs].slice(0, 60);
+      sessionLogs = [...pendingOptimistic, ...updatedServerLogs].slice(0, 120);
 
       knownRowKeys.forEach(k => {
         if (!serverKeys.has(k)) knownRowKeys.delete(k);
@@ -2061,13 +2063,16 @@
 
       container.innerHTML = sessionLogs.map(item => {
         const isOut = item.mode === "OUT" || item.statusLabel === "PULANG" || item.statusLabel === "PULANG MASSAL";
+        const isLate = item.statusLabel === "TERLAMBAT";
         const badgeColor = !item.ok
           ? "text-rose-400"
           : item.isOptimistic
             ? "text-amber-400"
             : isOut
               ? "text-blue-400"
-              : "text-emerald-400";
+              : isLate
+                ? "text-amber-400"
+                : "text-emerald-400";
 
         return `
           <div class="px-4 py-2.5 flex items-center justify-between gap-2 ${item.isNew ? 'new-live-row' : ''}">
@@ -2100,7 +2105,7 @@
         statusLabel: isConfirmedOffline() ? "Antre Lokal" : "Mengirim...",
         isNew: true
       });
-      if (sessionLogs.length > 60) sessionLogs.pop();
+      if (sessionLogs.length > 120) sessionLogs.pop();
       renderHistoryList();
     }
 
