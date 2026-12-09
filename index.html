@@ -306,6 +306,61 @@
     // Jika memakai Supabase, tambahkan SUPABASE_URL & SUPABASE_ANON_KEY tepat di bawahnya:
     const SUPABASE_URL = "https://auaerziiutxpyogtvogb.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_X9aisTQPued7SWx1NcWx7g_dzCGXCu3";
+    const MASTER_CACHE_KEY = "smp_pembangunan_master_users_v1";
+    let masterUsersMap = {};
+
+    function loadMasterCacheFromStorage() {
+      try {
+        const raw = localStorage.getItem(MASTER_CACHE_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        if (parsed && typeof parsed === "object") {
+          masterUsersMap = parsed;
+        }
+      } catch (e) {}
+    }
+
+    function lookupMasterUser(rawCode) {
+      const clean = String(rawCode || "").trim();
+      if (!clean) return null;
+      const lower = clean.toLowerCase();
+      return masterUsersMap[lower] || masterUsersMap[lower.replace(/^0+/, "")] || null;
+    }
+
+    async function refreshMasterUsersFromSupabase() {
+      if (!navigator.onLine) return;
+      try {
+        const url = `${SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/master_users?select=id_user,nama,peran,kelas_jabatan`;
+        const res = await fetch(url, {
+          headers: {
+            "apikey": SUPABASE_ANON_KEY,
+            "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+            "Accept": "application/json"
+          }
+        });
+        if (!res.ok) return;
+        const list = await res.json();
+        if (!Array.isArray(list) || list.length === 0) return;
+
+        const freshMap = {};
+        list.forEach(item => {
+          const id = String(item.id_user || "").trim();
+          if (!id) return;
+          const entry = {
+            idUser: id,
+            nama: String(item.nama || "").trim(),
+            peran: String(item.peran || "Siswa").trim(),
+            kelasJabatan: String(item.kelas_jabatan || "").trim()
+          };
+          const lower = id.toLowerCase();
+          freshMap[lower] = entry;
+          const noZero = lower.replace(/^0+/, "");
+          if (noZero && !freshMap[noZero]) freshMap[noZero] = entry;
+        });
+
+        masterUsersMap = freshMap;
+        localStorage.setItem(MASTER_CACHE_KEY, JSON.stringify(freshMap));
+      } catch (e) {}
+    }
 
     async function kirimSatuJobKeSupabase(job) {
       const baseUrl = `${SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/absensi?on_conflict=tanggal,id_user`;
@@ -315,6 +370,9 @@
             id_absen: `ABS-${job.tanggalScan}-${job.code}`,
             tanggal: job.tanggalScan,
             id_user: job.code,
+            nama: job.nama || "",
+            peran: job.peran || "Siswa",
+            kelas_jabatan: job.kelasJabatan || "",
             jam_pulang: job.waktuScan,
             metode: job.sourceLabel || "Multi-Scanner"
           }
@@ -322,6 +380,9 @@
             id_absen: `ABS-${job.tanggalScan}-${job.code}`,
             tanggal: job.tanggalScan,
             id_user: job.code,
+            nama: job.nama || "",
+            peran: job.peran || "Siswa",
+            kelas_jabatan: job.kelasJabatan || "",
             jam_masuk: job.waktuScan,
             status: job.isLate ? "Terlambat" : "Hadir",
             metode: job.sourceLabel || "Multi-Scanner",
@@ -345,40 +406,6 @@
       }
 
       return await response.json();
-    }
-    let soundEnabled = true;
-    let sharedBeepCtx = null;
-    let chimeSuccessAudio = null;
-    let chimeErrorAudio = null;
-    let videoStream = null;
-    let scanLoopId = null;
-    let nativeDetector = null;
-    let isProcessingRequest = false;
-    let lastScannedCode = "";
-    let lastScannedTime = 0;
-    let sessionLogs = [];
-    let notifTimeout = null;
-    let syncQueue = [];
-    let isSyncWorkerRunning = false;
-    let offlineRetryTimer = null;
-    let knownRowKeys = new Set();
-    let livePollTimer = null;
-    let isFetchingLiveFeed = false;
-    let fetchStartedAt = 0;
-
-    // Buffer khusus input multi-scanner USB / Wireless (1–5 alat)
-    let hwScanBuffer = "";
-    let hwLastKeyTime = 0;
-    let hwFlushTimer = null;
-
-    function loadOfflineQueue() {
-      try {
-        const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
-        const parsed = raw ? JSON.parse(raw) : [];
-        syncQueue = Array.isArray(parsed) ? parsed : [];
-      } catch (e) {
-        syncQueue = [];
-      }
     }
 
     function persistOfflineQueue() {
@@ -622,6 +649,8 @@
       document.getElementById("gasUrlInput").value = savedUrl;
       updateUrlAlertVisibility();
       loadOfflineQueue();
+      loadMasterCacheFromStorage();
+      refreshMasterUsersFromSupabase();
       updateNetworkUI();
       updateSyncBadge();
 
@@ -1204,11 +1233,18 @@
             ? `Tersimpan offline pukul ${waktuScan} • Akan dikirim otomatis saat online`
             : `Absen ${modeLabel} tercatat (${timeNow}) • Mengirim ke Supabase...`);
 
-      showResult(lateInfo.isLate ? "late" : "success", statusBadgeText, `ID: ${cleanCode}`, instantMsg);
+      const userInfo = lookupMasterUser(cleanCode);
+      const idFinal = userInfo ? userInfo.idUser : cleanCode;
+      const namaUser = userInfo && userInfo.nama ? userInfo.nama : `ID: ${cleanCode}`;
+      const peranUser = userInfo ? userInfo.peran : "Siswa";
+      const kelasUser = userInfo ? userInfo.kelasJabatan : "";
+      const labelTampil = kelasUser ? `${namaUser} (${kelasUser})` : namaUser;
+
+      showResult(lateInfo.isLate ? "late" : "success", statusBadgeText, labelTampil, instantMsg);
       if (syncQueue.length <= 1) {
         showSuccessModal(
           scanMode,
-          `ID: ${cleanCode}`,
+          labelTampil,
           `Absen ${modeLabel} Berhasil (${waktuScan})`,
           lateInfo
         );
@@ -1220,7 +1256,7 @@
         : `Absen ${modeLabel} • ${sourceLabel} • ${isOfflineNow ? "Antrean Offline" : "Mengirim..."}`;
       prependHistory(
         waktuScan,
-        `ID: ${cleanCode}`,
+        labelTampil,
         historyDetail,
         true,
         logId,
@@ -1229,7 +1265,10 @@
 
       syncQueue.push({
         logId,
-        code: cleanCode,
+        code: idFinal,
+        nama: userInfo ? userInfo.nama : "",
+        peran: peranUser,
+        kelasJabatan: kelasUser,
         mode: scanMode,
         modeLabel,
         sourceLabel,
