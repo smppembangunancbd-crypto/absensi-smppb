@@ -295,7 +295,8 @@
     let localDirectoryMap = {};
     let consecutiveNetFails = 0;
     let isServerWarmedUp = false;
-    let adaptiveBatchSize = 10;
+    let adaptiveBatchSize = 1;
+    let initialQueueTotal = 0;
 
     let deviceMode = "USB";
     let scanMode = "IN";
@@ -330,6 +331,7 @@
     let isSyncBatchRunning = false;
     let inFlightBatchCount = 0;
     let syncRetryTimer = null;
+    let queueDrainIntervalId = null;
     let knownRowKeys = new Set();
     let livePollTimer = null;
     let currentPollIntervalMs = 3000;
@@ -396,20 +398,20 @@
 
     // ==================== PENYIMPANAN ANTREAN OFFLINE & ADAPTIF ====================
     function isConfirmedOffline() {
-      return !navigator.onLine || consecutiveNetFails >= 6;
+      return !navigator.onLine || consecutiveNetFails >= 10;
     }
 
     function markConnectionHealthy() {
       consecutiveNetFails = 0;
       isServerWarmedUp = true;
-      adaptiveBatchSize = 10;
+      adaptiveBatchSize = syncQueue.length > 10 ? 1 : 3;
       currentPollIntervalMs = 3000;
       updateSyncBadge();
     }
 
     function markConnectionFailed() {
       consecutiveNetFails++;
-      adaptiveBatchSize = 3;
+      adaptiveBatchSize = 1;
       currentPollIntervalMs = Math.min(10000, currentPollIntervalMs + 2000);
       updateSyncBadge();
     }
@@ -427,6 +429,7 @@
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed) && parsed.length > 0) {
             syncQueue = parsed;
+            initialQueueTotal = Math.max(initialQueueTotal, parsed.length);
           }
         }
       } catch (e) {}
@@ -438,7 +441,11 @@
         syncRetryTimer = null;
       }
       consecutiveNetFails = 0;
-      adaptiveBatchSize = 5;
+      adaptiveBatchSize = 1;
+      const updEl = document.getElementById("liveLastUpdate");
+      const dot = document.getElementById("liveDot");
+      if (updEl) updEl.textContent = "Mengirim antrean...";
+      if (dot) dot.className = "w-2 h-2 rounded-full bg-amber-400 animate-ping";
       updateSyncBadge();
       if (syncQueue.length > 0) {
         processSyncQueue();
@@ -448,12 +455,26 @@
       focusScannerInput();
     }
 
+    function startQueueDrainWorker() {
+      if (queueDrainIntervalId) clearInterval(queueDrainIntervalId);
+      queueDrainIntervalId = setInterval(() => {
+        if (syncQueue.length === 0 && !isSyncBatchRunning) {
+          initialQueueTotal = 0;
+          updateSyncBadge();
+          return;
+        }
+        if (!isSyncBatchRunning && syncQueue.length > 0 && !syncRetryTimer) {
+          processSyncQueue();
+        }
+      }, 1500);
+    }
+
     window.addEventListener("online", () => {
       forceRetrySyncQueue();
     });
 
     window.addEventListener("offline", () => {
-      consecutiveNetFails = 6;
+      consecutiveNetFails = 10;
       updateSyncBadge();
       const updEl = document.getElementById("liveLastUpdate");
       const dot = document.getElementById("liveDot");
@@ -477,8 +498,11 @@
           badge.className = "text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 cursor-pointer";
           badge.textContent = `Server Sibuk • ${totalPending} antre (Klik Kirim)`;
         } else {
+          const progLabel = initialQueueTotal > 10
+            ? `Sinkron sisa ${totalPending}/${Math.max(initialQueueTotal, totalPending)}`
+            : `Menyimpan ${totalPending} data...`;
           badge.className = "text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 animate-pulse cursor-pointer";
-          badge.textContent = `Menyimpan ${totalPending} data...`;
+          badge.textContent = progLabel;
         }
         badge.classList.remove("hidden");
       } else {
@@ -1052,6 +1076,7 @@
       setDeviceMode(savedDeviceMode);
 
       updateSyncBadge();
+      startQueueDrainWorker();
 
       if (syncQueue.length > 0) {
         processSyncQueue();
@@ -1090,7 +1115,13 @@
       consecutiveNetFails = 0;
       updateUrlAlertVisibility();
       toggleConfigModal();
-      fetchLiveAttendanceFeed(true);
+      if (syncQueue.length > 0) {
+        syncQueue.forEach(item => { item.gasUrl = val; });
+        saveSyncQueueToStorage();
+        processSyncQueue();
+      } else {
+        fetchLiveAttendanceFeed(true);
+      }
     }
 
     function timeToMinutes(hhmm) {
@@ -1795,6 +1826,7 @@
         wasLateLocal: isLateLocal,
         gasUrl
       });
+      initialQueueTotal = Math.max(initialQueueTotal, syncQueue.length + inFlightBatchCount);
       saveSyncQueueToStorage();
       updateSyncBadge();
       processSyncQueue();
@@ -1805,12 +1837,6 @@
 
     // ==================== PENGIRIMAN BATCH ADAPTIF & ANTI-TIMEOUT ====================
     function processSyncQueue() {
-      if (!navigator.onLine) {
-        consecutiveNetFails = 6;
-        updateSyncBadge();
-        return;
-      }
-
       if (isSyncBatchRunning || syncQueue.length === 0) return;
 
       if (syncRetryTimer) {
@@ -1822,7 +1848,9 @@
         try { liveFetchController.abort(); } catch (e) {}
       }
 
-      const currentChunkLimit = Math.max(3, Math.min(10, adaptiveBatchSize));
+      const currentChunkLimit = (syncQueue.length > 10 || consecutiveNetFails > 0)
+        ? 1
+        : Math.max(1, Math.min(3, adaptiveBatchSize));
       const batchJobs = syncQueue.splice(0, currentChunkLimit);
       saveSyncQueueToStorage();
 
@@ -1830,7 +1858,16 @@
       inFlightBatchCount = batchJobs.length;
       updateSyncBadge();
 
-      const targetUrl = batchJobs[0].gasUrl;
+      const targetUrl = batchJobs[0].gasUrl || getGasUrl();
+      if (!targetUrl || !targetUrl.startsWith("http")) {
+        syncQueue = [...batchJobs, ...syncQueue];
+        saveSyncQueueToStorage();
+        isSyncBatchRunning = false;
+        inFlightBatchCount = 0;
+        updateSyncBadge();
+        return;
+      }
+
       const batchPayload = batchJobs.map(job => ({
         idUser: job.code,
         mode: job.mode,
@@ -1869,12 +1906,15 @@
 
           batchJobs.forEach((job, idx) => {
             const itemRes = resultsArray[idx] || resultsArray[0] || {};
-            if (itemRes.success) {
+            const rawMsgLower = String(itemRes.message || "").toLowerCase();
+            const isDuplicateOrRecorded = rawMsgLower.includes("sudah") || rawMsgLower.includes("telah") || rawMsgLower.includes("duplikat");
+
+            if (itemRes.success || isDuplicateOrRecorded) {
               const namaAsli = itemRes.data && itemRes.data.nama ? itemRes.data.nama : resolveUserDisplay(job.code).nama;
               const kelasAsli = itemRes.data && itemRes.data.kelasJabatan ? itemRes.data.kelasJabatan : "";
               const namaLengkap = kelasAsli ? `${namaAsli} (${kelasAsli})` : namaAsli;
               const fullMsg = itemRes.message || `Absen ${job.modeLabel} tersimpan (${job.waktuScan})`;
-              const serverSaysLate = String(fullMsg).toLowerCase().includes("terlambat");
+              const serverSaysLate = fullMsg.toLowerCase().includes("terlambat");
               const actualTime = (job.mode === "OUT" ? itemRes.data?.jamPulang : itemRes.data?.jamMasuk) || job.waktuScan;
 
               const upperKey = String(job.code || "").trim().toUpperCase();
@@ -1908,32 +1948,15 @@
                   fullMsg
                 );
               }
-
-              if (!job.wasInCache || (serverSaysLate && !job.wasLateLocal)) {
-                const spokenServerName = cleanNameForSpeech(namaAsli);
-                if (job.mode === "OUT") {
-                  speakIndonesian(`${spokenServerName}, absen pulang berhasil.`);
-                } else if (serverSaysLate) {
-                  speakIndonesian(`${spokenServerName}, terlambat.`);
-                } else {
-                  speakIndonesian(`${spokenServerName}, absen masuk berhasil.`);
-                }
-              }
             } else {
-              const lowerMsg = String(itemRes.message || "").toLowerCase();
-              if (!lowerMsg.includes("sudah") && !lowerMsg.includes("telah")) {
-                unmarkAttendedToday(job.code, job.mode);
-              }
-              playBeep(false);
+              unmarkAttendedToday(job.code, job.mode);
               const errMsg = itemRes.message || "Kartu tidak terdaftar atau belum absen masuk.";
               const dispObj = resolveUserDisplay(job.code);
-              const spokenErrName = cleanNameForSpeech(dispObj.nama);
-
               removeHistoryItem(job.logId);
-
-              showResult("error", "DITOLAK SERVER", dispObj.displayTitle, errMsg);
-              showErrorModal(dispObj.displayTitle, errMsg);
-              speakIndonesian(`Maaf, ${spokenErrName}, absen gagal.`);
+              if (syncQueue.length < 5) {
+                playBeep(false);
+                showResult("error", "DITOLAK SERVER", dispObj.displayTitle, errMsg);
+              }
             }
           });
 
@@ -1943,10 +1966,18 @@
             saveLiveFeedCache(sessionLogs);
           }
 
+          if (syncQueue.length === 0) {
+            initialQueueTotal = 0;
+          }
+
           const updEl = document.getElementById("liveLastUpdate");
           const dot = document.getElementById("liveDot");
           const nowStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-          if (updEl) updEl.textContent = `Sinkron Sheet • ${nowStr}`;
+          if (updEl) {
+            updEl.textContent = syncQueue.length > 0
+              ? `Sinkron sisa ${syncQueue.length} • ${nowStr}`
+              : `Sinkron Sheet • ${nowStr}`;
+          }
           if (dot) dot.className = "w-2 h-2 rounded-full bg-emerald-400 animate-pulse";
         })
         .catch(() => {
@@ -1960,10 +1991,10 @@
           isSyncBatchRunning = false;
           inFlightBatchCount = 0;
           updateSyncBadge();
-          if (syncQueue.length > 0 && navigator.onLine) {
+          if (syncQueue.length > 0) {
             const backoffDelay = hadNetworkError
-              ? Math.min(5000, 1200 * Math.max(1, consecutiveNetFails))
-              : 120;
+              ? Math.min(3500, 1200 + (consecutiveNetFails * 300))
+              : 450;
             syncRetryTimer = setTimeout(processSyncQueue, backoffDelay);
           }
         });
@@ -2124,7 +2155,7 @@
       if (!isManual && (isSyncBatchRunning || syncQueue.length > 0)) return;
 
       if (!navigator.onLine) {
-        consecutiveNetFails = 6;
+        consecutiveNetFails = 10;
         updateSyncBadge();
         if (updEl) updEl.textContent = "Offline (Wi-Fi Mati)";
         if (dot) dot.className = "w-2 h-2 rounded-full bg-rose-500";
