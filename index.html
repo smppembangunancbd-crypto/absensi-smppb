@@ -51,10 +51,7 @@
         <span id="hwScannerStatusPill" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-[11px] font-bold text-emerald-300" title="Siap menerima input scanner USB / Wireless">
           <i class="fa-solid fa-barcode"></i> Multi-Scanner Siap
         </span>
-        <button type="button" id="btnTtsToggle" onclick="toggleTtsVoice()" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs font-bold flex items-center gap-1.5" title="Suara Panggilan Nama (TTS)">
-          <i class="fa-solid fa-comment-dots"></i> <span class="hidden md:inline">Suara Nama</span>
-        </button>
-        <button type="button" id="btnAudio" onclick="toggleSound()" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs font-bold" title="Suara Nada Notifikasi">
+        <button type="button" id="btnAudio" onclick="toggleSound()" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs font-bold" title="Suara Notifikasi">
           <i class="fa-solid fa-volume-high"></i>
         </button>
         <button type="button" onclick="toggleConfigModal()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5">
@@ -265,12 +262,11 @@
   <script>
     const GAS_URL_KEY = "smp_pembangunan_gas_webapp_url";
     const DEVICE_MODE_KEY = "smp_pembangunan_device_mode_v1";
-    const TTS_ENABLED_KEY = "smp_pembangunan_tts_enabled_v1";
     const DAILY_LOCK_PREFIX = "smp_pembangunan_absen_harian_";
     const DIRECTORY_CACHE_KEY = "smp_pembangunan_directory_v1";
     let localDirectoryMap = {};
 
-    let deviceMode = "USB";
+    let deviceMode = "USB"; // Default ke USB / Wireless Scanner
     let scanMode = "IN";
     let isAutoScheduleMode = true;
     let todayScheduleConfig = {
@@ -280,8 +276,6 @@
       statusHari: "Aktif"
     };
     let soundEnabled = true;
-    let ttsEnabled = true;
-    let preferredIdVoice = null;
     let sharedBeepCtx = null;
     let chimeSuccessAudio = null;
     let chimeErrorAudio = null;
@@ -305,82 +299,6 @@
     let hwScanBuffer = "";
     let hwLastKeyTime = 0;
     let hwFlushTimer = null;
-
-    // ==================== TEXT-TO-SPEECH (SUARA PANGGILAN NAMA INDONESIA) ====================
-    function loadIndonesianVoice() {
-      if (!("speechSynthesis" in window)) return;
-      const voices = window.speechSynthesis.getVoices();
-      if (!voices || voices.length === 0) return;
-
-      preferredIdVoice =
-        voices.find(v => /id[-_]ID/i.test(v.lang) && /gadis|damayanti|google|natural|online/i.test(v.name)) ||
-        voices.find(v => /id[-_]ID/i.test(v.lang)) ||
-        voices.find(v => /^id/i.test(v.lang)) ||
-        null;
-    }
-
-    if ("speechSynthesis" in window) {
-      loadIndonesianVoice();
-      window.speechSynthesis.onvoiceschanged = loadIndonesianVoice;
-    }
-
-    function cleanNameForSpeech(rawName) {
-      // Hapus informasi dalam kurung seperti (9A) atau gelar di belakang koma agar pengucapan natural
-      let clean = String(rawName || "").replace(/\([^)]*\)/g, "").trim();
-      if (clean.includes(",")) {
-        clean = clean.split(",")[0].trim();
-      }
-      return clean || "Peserta";
-    }
-
-    function speakIndonesian(text) {
-      if (!ttsEnabled || !soundEnabled) return;
-      if (!("speechSynthesis" in window)) return;
-      const phrase = String(text || "").trim();
-      if (!phrase) return;
-
-      try {
-        // Batalkan antrean suara lama yang belum selesai agar langsung menyebut siswa terbaru
-        window.speechSynthesis.cancel();
-
-        const utter = new SpeechSynthesisUtterance(phrase);
-        utter.lang = "id-ID";
-        if (!preferredIdVoice) loadIndonesianVoice();
-        if (preferredIdVoice) utter.voice = preferredIdVoice;
-        utter.rate = 1.08;  // Sedikit sigap agar cocok untuk antrean
-        utter.pitch = 1.02;
-        utter.volume = 1.0;
-
-        window.speechSynthesis.speak(utter);
-      } catch (e) {}
-    }
-
-    function updateTtsButtonUI() {
-      const btn = document.getElementById("btnTtsToggle");
-      if (!btn) return;
-      if (ttsEnabled) {
-        btn.className = "px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs font-bold flex items-center gap-1.5";
-        btn.innerHTML = '<i class="fa-solid fa-comment-dots"></i> <span class="hidden md:inline">Suara Nama</span>';
-      } else {
-        btn.className = "px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-500 text-xs font-bold flex items-center gap-1.5";
-        btn.innerHTML = '<i class="fa-solid fa-comment-slash"></i> <span class="hidden md:inline">Suara Nama</span>';
-      }
-    }
-
-    function toggleTtsVoice() {
-      ttsEnabled = !ttsEnabled;
-      try {
-        localStorage.setItem(TTS_ENABLED_KEY, ttsEnabled ? "1" : "0");
-      } catch (e) {}
-      updateTtsButtonUI();
-      if (ttsEnabled) {
-        unlockScannerAudio();
-        speakIndonesian("Suara panggilan nama aktif.");
-      } else if ("speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
-      focusScannerInput();
-    }
 
     function focusScannerInput() {
       if (deviceMode !== "USB") return;
@@ -653,11 +571,6 @@
       loadDirectoryFromCache();
       const savedUrl = localStorage.getItem(GAS_URL_KEY) || "";
       document.getElementById("gasUrlInput").value = savedUrl;
-
-      const savedTts = localStorage.getItem(TTS_ENABLED_KEY);
-      if (savedTts === "0") ttsEnabled = false;
-      updateTtsButtonUI();
-
       updateUrlAlertVisibility();
       setupHardwareScannerListener();
       evaluateAutoScanMode();
@@ -1143,14 +1056,12 @@
 
       const modeLabel = scanMode === "IN" ? "MASUK" : "PULANG";
       const userDisplay = resolveUserDisplay(cleanCode);
-      const spokenName = cleanNameForSpeech(userDisplay.nama);
 
       if (hasAttendedToday(cleanCode, scanMode)) {
         playBeep(false);
         const alreadyMsg = `Sudah melakukan Absen ${modeLabel} hari ini.`;
         showResult("error", `SUDAH ABSEN ${modeLabel}`, userDisplay.displayTitle, alreadyMsg);
         showErrorModal(userDisplay.displayTitle, alreadyMsg);
-        speakIndonesian(`Maaf, ${spokenName}, absen gagal.`);
         lastScannedCode = cleanCode;
         lastScannedTime = Date.now();
         return;
@@ -1169,41 +1080,12 @@
       const mm = String(nowObj.getMinutes()).padStart(2, "0");
       const waktuScanAktual = `${hh}:${mm}`;
 
-      // Cek apakah scan masuk melewati jam masuk jadwal
-      const scanMinutes = (nowObj.getHours() * 60) + nowObj.getMinutes();
-      const jamMasukMinutes = timeToMinutes(todayScheduleConfig.jamMasuk || "07:00");
-      const isLateLocal = (scanMode === "IN") && (scanMinutes > jamMasukMinutes);
-
       markAttendedToday(cleanCode, scanMode, waktuScanAktual);
       playBeep(true);
 
-      const instantMsg = isLateLocal
-        ? `Absen MASUK (Terlambat) pukul ${waktuScanAktual} WIB`
-        : `Absen ${modeLabel} pukul ${waktuScanAktual} WIB`;
-
-      showResult(
-        "success",
-        isLateLocal ? "TERCATAT • TERLAMBAT" : `TERCATAT • ${modeLabel}`,
-        userDisplay.displayTitle,
-        instantMsg
-      );
-      showSuccessModal(
-        scanMode,
-        userDisplay.nama,
-        userDisplay.kelasJabatan,
-        isLateLocal
-          ? `Tercatat MASUK (Terlambat) pukul ${waktuScanAktual} WIB`
-          : `Tercatat ${modeLabel} pukul ${waktuScanAktual} WIB`
-      );
-
-      // Panggilan suara singkat sesuai status
-      if (scanMode === "OUT") {
-        speakIndonesian(`${spokenName}, absen pulang berhasil.`);
-      } else if (isLateLocal) {
-        speakIndonesian(`${spokenName}, terlambat.`);
-      } else {
-        speakIndonesian(`${spokenName}, absen masuk berhasil.`);
-      }
+      const instantMsg = `Absen ${modeLabel} pukul ${waktuScanAktual} WIB`;
+      showResult("success", `TERCATAT • ${modeLabel}`, userDisplay.displayTitle, instantMsg);
+      showSuccessModal(scanMode, userDisplay.nama, userDisplay.kelasJabatan, `Tercatat ${modeLabel} pukul ${waktuScanAktual} WIB`);
 
       const logId = Date.now() + "_" + Math.random().toString(36).slice(2, 6);
       prependHistory(waktuScanAktual, userDisplay.displayTitle, `Absen ${modeLabel} • ${sourceLabel}`, true, logId);
@@ -1215,7 +1097,6 @@
         modeLabel,
         sourceLabel,
         waktuScan: waktuScanAktual,
-        wasLateLocal: isLateLocal,
         gasUrl
       });
       updateSyncBadge();
@@ -1246,25 +1127,10 @@
           .then(response => response.json())
           .then(res => {
             if (res.success) {
-              const namaAsli = res.data && res.data.nama ? res.data.nama : resolveUserDisplay(job.code).nama;
               const namaLengkap = res.data ? `${res.data.nama} (${res.data.kelasJabatan})` : resolveUserDisplay(job.code).displayTitle;
               const fullMsg = res.message || `Absen ${job.modeLabel} tersimpan (${job.waktuScan})`;
-              const serverSaysLate = String(fullMsg).toLowerCase().includes("terlambat");
-
               updateHistoryItem(job.logId, namaLengkap, fullMsg, true);
-              showResult("success", serverSaysLate ? "TERSIMPAN • TERLAMBAT" : `TERSIMPAN • ${job.modeLabel}`, namaLengkap, fullMsg);
-
-              const cachedBefore = resolveUserDisplay(job.code).nama === "Peserta Terdeteksi";
-              if (cachedBefore || (serverSaysLate && !job.wasLateLocal)) {
-                const spokenServerName = cleanNameForSpeech(namaAsli);
-                if (job.mode === "OUT") {
-                  speakIndonesian(`${spokenServerName}, absen pulang berhasil.`);
-                } else if (serverSaysLate) {
-                  speakIndonesian(`${spokenServerName}, terlambat.`);
-                } else {
-                  speakIndonesian(`${spokenServerName}, absen masuk berhasil.`);
-                }
-              }
+              showResult("success", `TERSIMPAN • ${job.modeLabel}`, namaLengkap, fullMsg);
             } else {
               const lowerMsg = String(res.message || "").toLowerCase();
               if (!lowerMsg.includes("sudah") && !lowerMsg.includes("telah")) {
@@ -1272,12 +1138,10 @@
               }
               playBeep(false);
               const errMsg = res.message || "Kartu tidak terdaftar di database.";
-              const dispObj = resolveUserDisplay(job.code);
-              const spokenErrName = cleanNameForSpeech(dispObj.nama);
-              updateHistoryItem(job.logId, dispObj.displayTitle, errMsg, false);
-              showResult("error", "DITOLAK SERVER", dispObj.displayTitle, errMsg);
-              showErrorModal(dispObj.displayTitle, errMsg);
-              speakIndonesian(`Maaf, ${spokenErrName}, absen gagal.`);
+              const dispTitle = resolveUserDisplay(job.code).displayTitle;
+              updateHistoryItem(job.logId, dispTitle, errMsg, false);
+              showResult("error", "DITOLAK SERVER", dispTitle, errMsg);
+              showErrorModal(dispTitle, errMsg);
             }
           })
           .catch(() => {
@@ -1294,7 +1158,7 @@
           });
       }
     }
-    
+
     function showSuccessModal(mode, namaUser, kelasJabatan, detailText) {
       const overlay = document.getElementById("notifOverlay");
       const card = document.getElementById("notifCard");
