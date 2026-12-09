@@ -297,8 +297,8 @@
     let sessionLogs = [];
     let notifTimeout = null;
     let syncQueue = [];
-    let activeSyncWorkers = 0;
-    const MAX_PARALLEL_WORKERS = 4;
+    let isSyncBatchRunning = false;
+    let inFlightBatchCount = 0;
     let knownRowKeys = new Set();
     let livePollTimer = null;
     let isFetchingLiveFeed = false;
@@ -417,7 +417,7 @@
     function updateSyncBadge() {
       const badge = document.getElementById("syncStatusBadge");
       if (!badge) return;
-      const totalPending = syncQueue.length + activeSyncWorkers;
+      const totalPending = syncQueue.length + inFlightBatchCount;
       const offlineNow = isConfirmedOffline();
 
       if (totalPending > 0 || offlineNow) {
@@ -428,7 +428,7 @@
             : "Mode Offline • Siap Scan";
         } else {
           badge.className = "text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 animate-pulse";
-          badge.textContent = `Sinkronisasi ${totalPending} data...`;
+          badge.textContent = `Menyimpan ${totalPending} data...`;
         }
         badge.classList.remove("hidden");
       } else {
@@ -436,7 +436,7 @@
       }
     }
 
-    // ==================== TEXT-TO-SPEECH (SUARA LOKAL KONSISTEN ONLINE & OFFLINE) ====================
+    // ==================== TEXT-TO-SPEECH ====================
     const PREFERRED_VOICE_KEY = "smp_pembangunan_tts_voice_uri_v1";
 
     function loadIndonesianVoice() {
@@ -675,7 +675,7 @@
       return {
         foundInCache: false,
         nama: `ID ${key}`,
-        kelasJabatan: "Memuat nama dari server...",
+        kelasJabatan: "",
         displayTitle: `ID ${key}`
       };
     }
@@ -951,7 +951,7 @@
       const savedDeviceMode = localStorage.getItem(DEVICE_MODE_KEY) || "USB";
       setDeviceMode(savedDeviceMode);
 
-      // 3. Jalankan sinkronisasi Live Feed di latar belakang & mulai polling cepat 3 detik
+      // 3. Jalankan sinkronisasi Live Feed di latar belakang & mulai polling cepat 1.5 detik
       fetchLiveAttendanceFeed(true);
       startLiveFeedPolling();
 
@@ -1455,22 +1455,24 @@
         ? `Absen MASUK (Terlambat) pukul ${waktuScanAktual} WIB`
         : `Absen ${modeLabel} pukul ${waktuScanAktual} WIB`;
 
-      if (userDisplay.foundInCache) {
-        showResult(
-          "success",
-          isLateLocal ? "TERCATAT • TERLAMBAT" : `TERCATAT • ${modeLabel}`,
-          userDisplay.displayTitle,
-          instantMsg
-        );
-        showSuccessModal(
-          scanMode,
-          userDisplay.nama,
-          userDisplay.kelasJabatan,
-          isLateLocal
-            ? `Tercatat MASUK (Terlambat) pukul ${waktuScanAktual} WIB`
-            : `Tercatat ${modeLabel} pukul ${waktuScanAktual} WIB`
-        );
+      // Langsung tampilkan status TERCATAT tanpa pop-up "Memverifikasi Data..." meskipun belum ada di cache
+      showResult(
+        "success",
+        isLateLocal ? "TERCATAT • TERLAMBAT" : `TERCATAT • ${modeLabel}`,
+        userDisplay.displayTitle,
+        instantMsg
+      );
+      showSuccessModal(
+        scanMode,
+        userDisplay.nama,
+        userDisplay.kelasJabatan,
+        isLateLocal
+          ? `Tercatat MASUK (Terlambat) pukul ${waktuScanAktual} WIB`
+          : `Tercatat ${modeLabel} pukul ${waktuScanAktual} WIB`,
+        1300
+      );
 
+      if (userDisplay.foundInCache) {
         if (scanMode === "OUT") {
           speakIndonesian(`${spokenName}, absen pulang berhasil.`);
         } else if (isLateLocal) {
@@ -1478,24 +1480,14 @@
         } else {
           speakIndonesian(`${spokenName}, absen masuk berhasil.`);
         }
-      } else {
-        showResult("loading", "MEMVERIFIKASI KARTU...", `Kode: ${cleanCode}`, "Mengambil nama & kelas dari server...");
-        showSuccessModal(
-          scanMode,
-          "Memverifikasi Data...",
-          `ID / QR: ${cleanCode}`,
-          "Menyelaraskan nama & kelas dari server...",
-          4000
-        );
       }
 
-      // Langsung munculkan di paling atas Live Feed dengan kunci unik agar tidak terhapus saat refresh
       const uniqueServerKey = `${cleanCode.toUpperCase()}_${scanMode}_${waktuScanAktual}`;
       knownRowKeys.add(uniqueServerKey);
 
       prependHistory(
         waktuScanAktual,
-        userDisplay.foundInCache ? userDisplay.displayTitle : `Kode: ${cleanCode} (Memuat nama...)`,
+        userDisplay.displayTitle,
         `${scanMode === "OUT" ? "Pulang" : "Masuk"} • ${sourceLabel}`,
         true,
         uniqueServerKey,
@@ -1521,8 +1513,7 @@
       lastScannedTime = Date.now();
     }
 
-    const inFlightUserCodes = new Set();
-
+    // ==================== PENGIRIMAN BATCH CEPAT TANPA BENTROK LOCK ====================
     function processSyncQueue() {
       if (!navigator.onLine) {
         consecutiveNetFails = Math.max(consecutiveNetFails, 2);
@@ -1530,52 +1521,63 @@
         return;
       }
 
-      while (activeSyncWorkers < MAX_PARALLEL_WORKERS && syncQueue.length > 0) {
-        const nextIdx = syncQueue.findIndex(item => !inFlightUserCodes.has(item.code.toUpperCase()));
-        if (nextIdx === -1) break;
+      if (isSyncBatchRunning || syncQueue.length === 0) return;
 
-        const job = syncQueue.splice(nextIdx, 1)[0];
-        saveSyncQueueToStorage();
+      const batchJobs = syncQueue.splice(0, 25);
+      saveSyncQueueToStorage();
 
-        const userKey = job.code.toUpperCase();
-        inFlightUserCodes.add(userKey);
-        activeSyncWorkers++;
-        updateSyncBadge();
+      isSyncBatchRunning = true;
+      inFlightBatchCount = batchJobs.length;
+      updateSyncBadge();
 
-        let hadNetworkError = false;
+      const targetUrl = batchJobs[0].gasUrl;
+      const batchPayload = batchJobs.map(job => ({
+        idUser: job.code,
+        mode: job.mode,
+        metode: job.sourceLabel || "Scanner USB/Wireless",
+        waktuOverride: job.waktuScan
+      }));
 
-        fetch(job.gasUrl, {
-          method: "POST",
-          redirect: "follow",
-          cache: "no-store",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({
-            idUser: job.code,
-            mode: job.mode,
-            metode: job.sourceLabel || "Scanner USB/Wireless",
-            waktuOverride: job.waktuScan
-          })
+      const postController = new AbortController();
+      const postTimeout = setTimeout(() => {
+        try { postController.abort(); } catch (e) {}
+      }, 12000);
+
+      let hadNetworkError = false;
+
+      fetch(targetUrl, {
+        method: "POST",
+        redirect: "follow",
+        cache: "no-store",
+        keepalive: true,
+        signal: postController.signal,
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(batchPayload.length === 1 ? batchPayload[0] : batchPayload)
+      })
+        .then(response => {
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          markConnectionHealthy();
+          return response.json();
         })
-          .then(response => {
-            if (!response.ok) throw new Error("HTTP " + response.status);
-            markConnectionHealthy();
-            return response.json();
-          })
-          .then(res => {
-            markConnectionHealthy();
-            if (res.success) {
-              const namaAsli = res.data && res.data.nama ? res.data.nama : resolveUserDisplay(job.code).nama;
-              const kelasAsli = res.data && res.data.kelasJabatan ? res.data.kelasJabatan : "";
-              const namaLengkap = kelasAsli ? `${namaAsli} (${kelasAsli})` : namaAsli;
-              const fullMsg = res.message || `Absen ${job.modeLabel} tersimpan (${job.waktuScan})`;
-              const serverSaysLate = String(fullMsg).toLowerCase().includes("terlambat");
-              const actualTime = (job.mode === "OUT" ? res.data?.jamPulang : res.data?.jamMasuk) || job.waktuScan;
+        .then(res => {
+          markConnectionHealthy();
+          const resultsArray = Array.isArray(res && res.results) ? res.results : [res];
 
-              // 1. Simpan nama & kelas ke cache lokal
+          batchJobs.forEach((job, idx) => {
+            const itemRes = resultsArray[idx] || resultsArray[0] || {};
+            if (itemRes.success) {
+              const namaAsli = itemRes.data && itemRes.data.nama ? itemRes.data.nama : resolveUserDisplay(job.code).nama;
+              const kelasAsli = itemRes.data && itemRes.data.kelasJabatan ? itemRes.data.kelasJabatan : "";
+              const namaLengkap = kelasAsli ? `${namaAsli} (${kelasAsli})` : namaAsli;
+              const fullMsg = itemRes.message || `Absen ${job.modeLabel} tersimpan (${job.waktuScan})`;
+              const serverSaysLate = String(fullMsg).toLowerCase().includes("terlambat");
+              const actualTime = (job.mode === "OUT" ? itemRes.data?.jamPulang : itemRes.data?.jamMasuk) || job.waktuScan;
+
+              // Simpan ke direktori lokal agar scan berikutnya 0ms
               const upperKey = String(job.code || "").trim().toUpperCase();
-              if (upperKey && res.data && res.data.nama) {
+              if (upperKey && itemRes.data && itemRes.data.nama) {
                 localDirectoryMap[upperKey] = {
-                  id: res.data.idUser || upperKey,
+                  id: itemRes.data.idUser || upperKey,
                   nama: namaAsli,
                   kelasJabatan: kelasAsli
                 };
@@ -1584,7 +1586,7 @@
                 } catch (e) {}
               }
 
-              // 2. Perbarui baris di Live Feed secara instan tanpa menunggu GET ulang
+              // Perbarui Live Feed seketika begitu Spreadsheet selesai menyimpan
               const statusText = job.mode === "OUT"
                 ? "Pulang • Tercatat"
                 : (serverSaysLate ? "Masuk • Terlambat" : "Masuk • Hadir");
@@ -1595,22 +1597,17 @@
                 true,
                 actualTime
               );
-              saveLiveFeedCache(sessionLogs);
 
-              showResult(
-                "success",
-                serverSaysLate ? "TERSIMPAN • TERLAMBAT" : `TERSIMPAN • ${job.modeLabel}`,
-                namaLengkap,
-                fullMsg
-              );
-
-              // 3. Perbarui pop-up modal jika masih tampil di layar
-              const overlay = document.getElementById("notifOverlay");
-              if (!job.wasInCache || (overlay && !overlay.classList.contains("hidden"))) {
-                showSuccessModal(job.mode, namaAsli, kelasAsli, fullMsg, 1300);
+              if (idx === batchJobs.length - 1) {
+                showResult(
+                  "success",
+                  serverSaysLate ? "TERSIMPAN • TERLAMBAT" : `TERSIMPAN • ${job.modeLabel}`,
+                  namaLengkap,
+                  fullMsg
+                );
               }
 
-              // 4. Ucapkan suara nama asli jika tadi belum diucapkan dari cache
+              // Ucapkan suara nama asli jika scan pertama belum ada di cache
               if (!job.wasInCache || (serverSaysLate && !job.wasLateLocal)) {
                 const spokenServerName = cleanNameForSpeech(namaAsli);
                 if (job.mode === "OUT") {
@@ -1622,12 +1619,12 @@
                 }
               }
             } else {
-              const lowerMsg = String(res.message || "").toLowerCase();
+              const lowerMsg = String(itemRes.message || "").toLowerCase();
               if (!lowerMsg.includes("sudah") && !lowerMsg.includes("telah")) {
                 unmarkAttendedToday(job.code, job.mode);
               }
               playBeep(false);
-              const errMsg = res.message || "Kartu tidak terdaftar di database.";
+              const errMsg = itemRes.message || "Kartu tidak terdaftar di database.";
               const dispObj = resolveUserDisplay(job.code);
               const spokenErrName = cleanNameForSpeech(dispObj.nama);
               updateHistoryItem(job.logId, dispObj.displayTitle, errMsg, false);
@@ -1635,22 +1632,25 @@
               showErrorModal(dispObj.displayTitle, errMsg);
               speakIndonesian(`Maaf, ${spokenErrName}, absen gagal.`);
             }
-          })
-          .catch(() => {
-            hadNetworkError = true;
-            markConnectionFailed();
-            syncQueue.unshift(job);
-            saveSyncQueueToStorage();
-          })
-          .finally(() => {
-            inFlightUserCodes.delete(userKey);
-            activeSyncWorkers--;
-            updateSyncBadge();
-            if (syncQueue.length > 0 && navigator.onLine) {
-              setTimeout(processSyncQueue, hadNetworkError ? 1500 : 15);
-            }
           });
-      }
+
+          saveLiveFeedCache(sessionLogs);
+        })
+        .catch(() => {
+          hadNetworkError = true;
+          markConnectionFailed();
+          syncQueue = [...batchJobs, ...syncQueue];
+          saveSyncQueueToStorage();
+        })
+        .finally(() => {
+          clearTimeout(postTimeout);
+          isSyncBatchRunning = false;
+          inFlightBatchCount = 0;
+          updateSyncBadge();
+          if (syncQueue.length > 0 && navigator.onLine) {
+            setTimeout(processSyncQueue, hadNetworkError ? 800 : 20);
+          }
+        });
     }
 
     function showSuccessModal(mode, namaUser, kelasJabatan, detailText, customDurationMs = 1300) {
@@ -1758,19 +1758,19 @@
       }
     }
 
-    // ==================== POLLING LIVE FEED CEPAT (3 DETIK + TIMEOUT 6 DETIK) ====================
+    // ==================== POLLING LIVE FEED CEPAT (1.5 DETIK) ====================
     function startLiveFeedPolling() {
       if (livePollTimer) clearTimeout(livePollTimer);
 
       const runLoop = async () => {
-        if (!document.hidden && activeSyncWorkers === 0 && syncQueue.length === 0) {
+        if (!document.hidden && !isSyncBatchRunning && syncQueue.length === 0) {
           await fetchLiveAttendanceFeed(false);
         }
-        const nextDelay = document.hidden ? 10000 : 3000;
+        const nextDelay = document.hidden ? 8000 : 1500;
         livePollTimer = setTimeout(runLoop, nextDelay);
       };
 
-      livePollTimer = setTimeout(runLoop, 3000);
+      livePollTimer = setTimeout(runLoop, 1500);
     }
 
     document.addEventListener("visibilitychange", () => {
@@ -1790,7 +1790,7 @@
     });
 
     window.addEventListener("beforeunload", function(e) {
-      if (syncQueue.length > 0 || activeSyncWorkers > 0) {
+      if (syncQueue.length > 0 || isSyncBatchRunning) {
         const msg = "Masih ada data absen yang sedang disimpan ke Spreadsheet. Yakin ingin menutup halaman?";
         e.preventDefault();
         e.returnValue = msg;
@@ -1873,7 +1873,7 @@
 
         if (res && res.success && rowsArray) {
           markConnectionHealthy();
-          if (syncQueue.length > 0 && activeSyncWorkers === 0) {
+          if (syncQueue.length > 0 && !isSyncBatchRunning) {
             processSyncQueue();
           }
           if (Array.isArray(res.directory) && res.directory.length > 0) {
@@ -1883,7 +1883,7 @@
             todayScheduleConfig = Object.assign(todayScheduleConfig, res.schedule);
             evaluateAutoScanMode();
           }
-          if (syncQueue.length === 0 && activeSyncWorkers === 0) {
+          if (syncQueue.length === 0 && !isSyncBatchRunning) {
             mergeSpreadsheetLiveFeed(rowsArray);
           }
           const nowStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -1915,7 +1915,7 @@
     }
 
     function syncLocalLockWithSpreadsheet(serverRows) {
-      if (syncQueue.length > 0 || activeSyncWorkers > 0) return;
+      if (syncQueue.length > 0 || isSyncBatchRunning) return;
 
       const freshRecords = {};
       serverRows.forEach(row => {
@@ -2012,7 +2012,7 @@
 
       updatedServerLogs.sort((a, b) => String(b.sortTime).localeCompare(String(a.sortTime)));
 
-      const pendingOptimistic = sessionLogs.filter(item => item.isOptimistic && (syncQueue.length > 0 || activeSyncWorkers > 0));
+      const pendingOptimistic = sessionLogs.filter(item => item.isOptimistic && (syncQueue.length > 0 || isSyncBatchRunning));
       sessionLogs = [...pendingOptimistic, ...updatedServerLogs].slice(0, 60);
 
       knownRowKeys.forEach(k => {
