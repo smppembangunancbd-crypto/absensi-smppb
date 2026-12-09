@@ -884,6 +884,9 @@
       setupHardwareScannerListener();
       evaluateAutoScanMode();
       setInterval(evaluateAutoScanMode, 10000);
+
+      // Paksa muat direktori nama & kelas seketika saat halaman dibuka
+      await fetchLiveAttendanceFeed(true);
       startLiveFeedPolling();
 
       const savedDeviceMode = localStorage.getItem(DEVICE_MODE_KEY) || "USB";
@@ -1365,7 +1368,9 @@
         const alreadyMsg = `Sudah melakukan Absen ${modeLabel} hari ini.`;
         showResult("error", `SUDAH ABSEN ${modeLabel}`, userDisplay.displayTitle, alreadyMsg);
         showErrorModal(userDisplay.displayTitle, alreadyMsg);
-        speakIndonesian(`Maaf, ${spokenName}, absen gagal.`);
+        if (userDisplay.foundInCache) {
+          speakIndonesian(`Maaf, ${spokenName}, absen gagal.`);
+        }
         lastScannedCode = cleanCode;
         lastScannedTime = Date.now();
         return;
@@ -1395,23 +1400,23 @@
         ? `Absen MASUK (Terlambat) pukul ${waktuScanAktual} WIB`
         : `Absen ${modeLabel} pukul ${waktuScanAktual} WIB`;
 
-      showResult(
-        "success",
-        isLateLocal ? "TERCATAT • TERLAMBAT" : `TERCATAT • ${modeLabel}`,
-        userDisplay.displayTitle,
-        instantMsg
-      );
-      showSuccessModal(
-        scanMode,
-        userDisplay.nama,
-        userDisplay.kelasJabatan,
-        isLateLocal
-          ? `Tercatat MASUK (Terlambat) pukul ${waktuScanAktual} WIB`
-          : `Tercatat ${modeLabel} pukul ${waktuScanAktual} WIB`
-      );
-
-      // Hanya ucapkan TTS langsung jika nama & kelas sudah ada di cache lokal
       if (userDisplay.foundInCache) {
+        // JIKA NAMA SUDAH ADA DI CACHE: Tampilkan nama & kelas asli seketika
+        showResult(
+          "success",
+          isLateLocal ? "TERCATAT • TERLAMBAT" : `TERCATAT • ${modeLabel}`,
+          userDisplay.displayTitle,
+          instantMsg
+        );
+        showSuccessModal(
+          scanMode,
+          userDisplay.nama,
+          userDisplay.kelasJabatan,
+          isLateLocal
+            ? `Tercatat MASUK (Terlambat) pukul ${waktuScanAktual} WIB`
+            : `Tercatat ${modeLabel} pukul ${waktuScanAktual} WIB`
+        );
+
         if (scanMode === "OUT") {
           speakIndonesian(`${spokenName}, absen pulang berhasil.`);
         } else if (isLateLocal) {
@@ -1419,10 +1424,26 @@
         } else {
           speakIndonesian(`${spokenName}, absen masuk berhasil.`);
         }
+      } else {
+        // JIKA BELUM ADA DI CACHE: Tampilkan indikator memverifikasi & tunggu balasan server
+        showResult("loading", "MEMVERIFIKASI KARTU...", `Kode: ${cleanCode}`, "Mengambil nama & kelas dari server...");
+        showSuccessModal(
+          scanMode,
+          "Memverifikasi Data...",
+          `ID / QR: ${cleanCode}`,
+          "Menyelaraskan nama & kelas dari server...",
+          4000 // Tahan pop-up hingga 4 detik agar sempat terisi nama asli dari server
+        );
       }
 
       const logId = Date.now() + "_" + Math.random().toString(36).slice(2, 6);
-      prependHistory(waktuScanAktual, userDisplay.displayTitle, `Absen ${modeLabel} • ${sourceLabel}`, true, logId);
+      prependHistory(
+        waktuScanAktual,
+        userDisplay.foundInCache ? userDisplay.displayTitle : `Kode: ${cleanCode} (Memuat nama...)`,
+        `Absen ${modeLabel} • ${sourceLabel}`,
+        true,
+        logId
+      );
 
       syncQueue.push({
         logId,
@@ -1442,7 +1463,6 @@
       lastScannedCode = cleanCode;
       lastScannedTime = Date.now();
     }
-
     const inFlightUserCodes = new Set();
 
     function processSyncQueue() {
@@ -1516,9 +1536,8 @@
 
               // 3. Perbarui pop-up modal jika masih tampil di layar
               const overlay = document.getElementById("notifOverlay");
-              if (overlay && !overlay.classList.contains("hidden")) {
-                document.getElementById("notifName").innerHTML = `${namaAsli}<span class="block text-sm font-bold text-emerald-400 mt-1">${kelasAsli}</span>`;
-                document.getElementById("notifDetail").textContent = fullMsg;
+              if (!job.wasInCache || (overlay && !overlay.classList.contains("hidden"))) {
+                showSuccessModal(job.mode, namaAsli, kelasAsli, fullMsg, 1300);
               }
 
               // 4. Ucapkan suara nama asli jika tadi belum diucapkan dari cache (atau status terlambat berubah)
@@ -1605,7 +1624,7 @@
       if (notifTimeout) clearTimeout(notifTimeout);
       notifTimeout = setTimeout(() => {
         hideNotifOverlay();
-      }, 850);
+      }, customDurationMs);
     }
 
     function showErrorModal(displayTitle, errorMsg) {
