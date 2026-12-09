@@ -77,11 +77,11 @@
       </div>
     </div>
 
-    <!-- Banner Mode Offline (Hanya Muncul Saat Internet Mati) -->
+    <!-- Banner Mode Offline (Muncul Otomatis Saat Internet Gangguan) -->
     <div id="offlineBanner" class="hidden bg-amber-500/15 border border-amber-500/40 rounded-2xl px-3.5 py-2.5 text-xs text-amber-200 flex items-center justify-between gap-3">
       <div class="flex items-center gap-2.5">
         <i class="fa-solid fa-wifi text-amber-400"></i>
-        <span><b>Mode Offline Aktif:</b> Koneksi internet terputus. Hasil scan &amp; jam absen tetap tersimpan lokal dan otomatis dikirim saat internet menyala kembali.</span>
+        <span><b>Mode Offline Aktif:</b> Hasil scan &amp; jam absen tetap tersimpan lokal dan otomatis dikirim ke Spreadsheet saat online kembali.</span>
       </div>
       <span id="offlinePendingCount" class="shrink-0 font-mono text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/25 text-amber-300">0 antrean</span>
     </div>
@@ -291,7 +291,7 @@
     const DEVICE_MODE_KEY = "smp_pembangunan_device_mode_v2";
     const LIVE_POLL_INTERVAL_MS = 1500;
     let scanMode = "IN";
-    let deviceMode = "CAMERA";
+    let deviceMode = "CAMERA"; // Hanya "CAMERA" | "MULTI_SCANNER"
     let isAutoScheduleMode = true;
     let todayScheduleConfig = {
       hari: "",
@@ -340,8 +340,8 @@
       } catch (e) {}
     }
 
-    function updateNetworkUI() {
-      const online = navigator.onLine;
+    function updateNetworkUI(isOnlineOverride) {
+      const online = typeof isOnlineOverride === "boolean" ? isOnlineOverride : navigator.onLine;
       const pill = document.getElementById("networkStatusPill");
       const dot = document.getElementById("networkStatusDot");
       const txt = document.getElementById("networkStatusText");
@@ -361,7 +361,8 @@
       }
 
       if (banner) {
-        banner.classList.toggle("hidden", online);
+        const showBanner = !online || syncQueue.length > 0;
+        banner.classList.toggle("hidden", !showBanner);
         if (pendingBadge) {
           pendingBadge.textContent = `${syncQueue.length} antrean`;
         }
@@ -560,13 +561,13 @@
     }
 
     window.addEventListener("online", () => {
-      updateNetworkUI();
+      updateNetworkUI(true);
       processSyncQueue();
       fetchLiveAttendanceFeed(false);
     });
 
     window.addEventListener("offline", () => {
-      updateNetworkUI();
+      updateNetworkUI(false);
     });
 
     document.addEventListener("DOMContentLoaded", async () => {
@@ -578,15 +579,14 @@
       updateSyncBadge();
 
       if (syncQueue.length > 0) {
-        const isOfflineNow = !navigator.onLine;
         syncQueue.forEach(job => {
           prependHistory(
             job.waktuScan || job.timeNow,
             `ID: ${job.code}`,
-            `Absen ${job.modeLabel} • ${isOfflineNow ? "Antrean Offline" : "Mengirim..."} (${job.waktuScan || job.timeNow})`,
+            `Absen ${job.modeLabel} • Antrean Offline (${job.waktuScan || job.timeNow})`,
             true,
             job.logId,
-            job.isLate ? (isOfflineNow ? "TERLAMBAT (OFFLINE)" : "TERLAMBAT") : (isOfflineNow ? "Antrean Offline" : "Menyimpan...")
+            job.isLate ? "TERLAMBAT (OFFLINE)" : "Antrean Offline"
           );
         });
         processSyncQueue();
@@ -634,22 +634,33 @@
 
     function checkLateStatus(mode, waktuScanHHMM, serverStatus = "", serverMessage = "", serverIsLate = false) {
       if (mode !== "IN") {
-        return { isLate: false, text: "" };
+        return { isLate: false, lateMinutes: 0, text: "" };
       }
 
       const combined = `${serverStatus} ${serverMessage}`.toLowerCase();
       const masukMins = timeToMinutes(todayScheduleConfig.jamMasuk || "07:00");
       const scanMins = timeToMinutes(waktuScanHHMM);
+      const diff = Math.max(0, scanMins - masukMins);
 
       if (serverIsLate || combined.includes("terlambat") || combined.includes("telat")) {
-        return { isLate: true, text: "Terlambat" };
+        return {
+          isLate: true,
+          lateMinutes: diff,
+          text: diff > 0
+            ? `Terlambat ${diff} menit (Jadwal masuk ${todayScheduleConfig.jamMasuk || "07:00"})`
+            : `Terlambat (Jadwal masuk ${todayScheduleConfig.jamMasuk || "07:00"})`
+        };
       }
 
       if (todayScheduleConfig.statusHari !== "Libur" && scanMins > masukMins) {
-        return { isLate: true, text: "Terlambat" };
+        return {
+          isLate: true,
+          lateMinutes: diff,
+          text: `Terlambat ${diff} menit (Jadwal masuk ${todayScheduleConfig.jamMasuk || "07:00"})`
+        };
       }
 
-      return { isLate: false, text: "" };
+      return { isLate: false, lateMinutes: 0, text: "" };
     }
 
     function updateAutoModeBadge() {
@@ -1115,7 +1126,7 @@
         ? `TERLAMBAT • ${modeLabel}`
         : (isOfflineNow ? `OFFLINE • ${modeLabel}` : `TERCATAT • ${modeLabel}`);
       const instantMsg = lateInfo.isLate
-        ? `Absen ${modeLabel} pukul ${waktuScan} • Terlambat`
+        ? `Absen ${modeLabel} pukul ${waktuScan} • ${lateInfo.text}`
         : (isOfflineNow
             ? `Tersimpan offline pukul ${waktuScan} • Akan dikirim otomatis saat online`
             : `Absen ${modeLabel} tercatat (${timeNow}) • Mengirim ke Spreadsheet...`);
@@ -1132,7 +1143,7 @@
 
       const logId = Date.now() + "_" + Math.random().toString(36).slice(2, 6);
       const historyDetail = lateInfo.isLate
-        ? `Absen ${modeLabel} • Terlambat • ${sourceLabel}`
+        ? `Absen ${modeLabel} • ${lateInfo.text} • ${sourceLabel}`
         : `Absen ${modeLabel} • ${sourceLabel} • ${isOfflineNow ? "Antrean Offline" : "Mengirim..."}`;
       prependHistory(
         waktuScan,
@@ -1171,7 +1182,7 @@
       if (!gasUrl || !gasUrl.startsWith("http")) return;
 
       if (!navigator.onLine) {
-        updateNetworkUI();
+        updateNetworkUI(false);
         scheduleOfflineRetry();
         return;
       }
@@ -1204,12 +1215,7 @@
           clearTimeout(timeoutId);
 
           const res = await response.json();
-          updateNetworkUI();
-
-          // Keluarkan dari antrean lebih dulu agar tidak terhitung sebagai antrean ganda
-          syncQueue.shift();
-          persistOfflineQueue();
-          updateSyncBadge();
+          updateNetworkUI(true);
 
           if (res.success) {
             const nama = res.data ? `${res.data.nama} (${res.data.kelasJabatan})` : job.code;
@@ -1221,10 +1227,11 @@
               Boolean(res.data && res.data.isLate)
             );
             const isLateFinal = job.isLate || serverLate.isLate;
+            const lateNoteFinal = serverLate.text || job.lateText;
 
             const baseMsg = res.message || `Absen ${job.modeLabel} tersimpan (${job.waktuScan})`;
-            const fullMsg = isLateFinal && !baseMsg.toLowerCase().includes("terlambat")
-              ? `${baseMsg} • Terlambat`
+            const fullMsg = isLateFinal && !baseMsg.toLowerCase().includes("terlambat") && lateNoteFinal
+              ? `${baseMsg} • ${lateNoteFinal}`
               : baseMsg;
 
             updateHistoryItem(
@@ -1253,19 +1260,19 @@
             updateHistoryItem(job.logId, `Gagal: ${job.code}`, res.message || "Kartu tidak terdaftar", false, "Gagal");
             showResult("error", "DITOLAK SERVER", `Kode: ${job.code}`, res.message || "Kartu tidak terdaftar di database.");
           }
+
+          syncQueue.shift();
+          persistOfflineQueue();
+          updateSyncBadge();
         } catch (err) {
           clearTimeout(timeoutId);
-          updateNetworkUI();
-          const isOfflineNow = !navigator.onLine;
+          updateNetworkUI(false);
           updateHistoryItem(
             job.logId,
             `ID: ${job.code}`,
-            isOfflineNow
-              ? `Menunggu koneksi • Jam absen ${job.waktuScan} tersimpan`
-              : `Mengirim ulang • Jam absen ${job.waktuScan} tersimpan`,
+            `Menunggu koneksi • Jam absen ${job.waktuScan} tersimpan`,
             true,
-            job.isLate ? (isOfflineNow ? "TERLAMBAT (OFFLINE)" : "TERLAMBAT") : (isOfflineNow ? "Antrean Offline" : "Menyimpan..."),
-            true
+            job.isLate ? "TERLAMBAT (OFFLINE)" : "Antrean Offline"
           );
           isSyncWorkerRunning = false;
           scheduleOfflineRetry();
@@ -1302,7 +1309,7 @@
 
       if (lateNoteEl) {
         if (isLate && mode === "IN") {
-          lateNoteEl.textContent = "Terlambat";
+          lateNoteEl.textContent = `⚠ ${lateInfo.text || "Status: Terlambat"}`;
           lateNoteEl.classList.remove("hidden");
         } else {
           lateNoteEl.textContent = "";
@@ -1438,6 +1445,7 @@
       const gasUrl = getGasUrl();
       if (!gasUrl || !gasUrl.startsWith("http")) return;
 
+      // Cegah deadlock jika fetch sebelumnya menggantung > 5 detik
       if (isFetchingLiveFeed && !isManual && (Date.now() - fetchStartedAt) < 5000) {
         return;
       }
@@ -1473,7 +1481,7 @@
         }
 
         if (res && res.success && Array.isArray(res.data)) {
-          updateNetworkUI();
+          updateNetworkUI(true);
           if (res.schedule) {
             todayScheduleConfig = Object.assign(todayScheduleConfig, res.schedule);
             evaluateAutoScanMode();
@@ -1487,7 +1495,7 @@
           if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400";
         }
       } catch (e) {
-        updateNetworkUI();
+        if (!navigator.onLine) updateNetworkUI(false);
         if (updEl) updEl.textContent = navigator.onLine ? "Mencoba ulang..." : "Offline • Menunggu koneksi";
         if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400";
       } finally {
@@ -1526,13 +1534,11 @@
       syncLocalLockWithSpreadsheet(serverRows);
 
       const serverKeys = new Set();
-      const serverCodeModes = new Set();
       const updatedServerLogs = [];
       const isInitialLoad = knownRowKeys.size === 0;
 
       serverRows.forEach(row => {
         const idUser = String(row.idUser || row.nisNip || row.kode || "").trim();
-        const normCode = idUser.toUpperCase();
         const nama = String(row.nama || idUser || "Tanpa Nama").trim();
         const kelasJabatan = String(row.kelasJabatan || row.kelas || "").trim();
         const jamMasuk = String(row.jamMasuk || "").trim();
@@ -1544,7 +1550,6 @@
           const lateInfo = checkLateStatus("IN", jamMasuk, status, "", Boolean(row.isLate));
           const keyIn = `${idUser}_IN_${jamMasuk}_${lateInfo.isLate ? "LATE" : "OK"}`;
           serverKeys.add(keyIn);
-          serverCodeModes.add(`${normCode}_IN`);
           const isBrandNew = !knownRowKeys.has(keyIn);
           if (isBrandNew) knownRowKeys.add(keyIn);
 
@@ -1555,7 +1560,7 @@
             sortTime: jamMasuk,
             time: jamMasuk,
             title: kelasJabatan ? `${nama} (${kelasJabatan})` : nama,
-            detail: `${lateInfo.isLate ? "Masuk • Terlambat" : `Masuk • ${status}`}${metode ? ' • ' + metode : ''}`,
+            detail: `${lateInfo.isLate ? `Masuk • ${lateInfo.text}` : `Masuk • ${status}`}${metode ? ' • ' + metode : ''}`,
             ok: true,
             statusLabel: lateInfo.isLate ? "TERLAMBAT" : "MASUK",
             isNew: isBrandNew && !isInitialLoad
@@ -1565,7 +1570,6 @@
         if (jamPulang && jamPulang !== "-") {
           const keyOut = `${idUser}_OUT_${jamPulang}`;
           serverKeys.add(keyOut);
-          serverCodeModes.add(`${normCode}_OUT`);
           const isBrandNew = !knownRowKeys.has(keyOut);
           if (isBrandNew) knownRowKeys.add(keyOut);
 
@@ -1584,15 +1588,10 @@
         }
       });
 
+      // Urutkan log terbaru berada paling atas berdasarkan jam scan
       updatedServerLogs.sort((a, b) => String(b.sortTime).localeCompare(String(a.sortTime)));
 
-      // Hanya pertahankan item sementara jika belum tercatat di server dan masih ada di antrean
-      const pendingOptimistic = sessionLogs.filter(item => {
-        if (!item.isOptimistic || syncQueue.length === 0) return false;
-        const codeModeKey = `${String(item.rawCode || "").trim().toUpperCase()}_${item.mode}`;
-        return !serverCodeModes.has(codeModeKey);
-      });
-
+      const pendingOptimistic = sessionLogs.filter(item => item.isOptimistic && syncQueue.length > 0);
       sessionLogs = [...pendingOptimistic, ...updatedServerLogs].slice(0, 60);
 
       knownRowKeys.forEach(k => {
@@ -1658,17 +1657,16 @@
       renderHistoryList();
     }
 
-    function updateHistoryItem(logId, newTitle, newDetail, ok, customStatusLabel = "", keepOptimistic = false) {
+    function updateHistoryItem(logId, newTitle, newDetail, ok, customStatusLabel = "") {
       const target = sessionLogs.find(item => item.id === logId);
       if (target) {
         target.title = newTitle;
         target.detail = newDetail;
         target.ok = ok;
-        target.isOptimistic = keepOptimistic;
         target.statusLabel = customStatusLabel || (ok ? (target.mode === "OUT" ? "PULANG" : "MASUK") : "Gagal");
         renderHistoryList();
       }
-      if (ok && navigator.onLine && !keepOptimistic) {
+      if (ok && navigator.onLine) {
         fetchLiveAttendanceFeed(false);
       }
     }
