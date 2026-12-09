@@ -44,7 +44,7 @@
         </div>
         <div>
           <h1 class="font-extrabold text-sm sm:text-base leading-tight">Scanner Absensi Live</h1>
-          <p class="text-[11px] text-emerald-400 font-semibold">SMP Pembangunan • Kamera HD & Multi-Scanner USB/Wireless</p>
+          <p class="text-[11px] text-emerald-400 font-semibold">SMP Pembangunan • Supabase &amp; Spreadsheet</p>
         </div>
       </div>
       <div class="flex items-center gap-1.5">
@@ -68,11 +68,11 @@
   <!-- Konten Utama -->
   <main class="max-w-lg lg:max-w-6xl w-full mx-auto px-4 py-4 flex-1 space-y-3.5">
 
-    <!-- Banner Mode Offline (Hanya Muncul Saat Internet Mati) -->
+    <!-- Banner Mode Offline -->
     <div id="offlineBanner" class="hidden bg-amber-500/15 border border-amber-500/40 rounded-2xl px-3.5 py-2.5 text-xs text-amber-200 flex items-center justify-between gap-3">
       <div class="flex items-center gap-2.5">
         <i class="fa-solid fa-wifi text-amber-400"></i>
-        <span><b>Mode Offline Aktif:</b> Koneksi internet terputus. Hasil scan &amp; jam absen tetap tersimpan lokal dan otomatis dikirim saat internet menyala kembali.</span>
+        <span><b>Mode Offline Aktif:</b> Hasil scan tersimpan lokal dan otomatis dikirim ke Supabase &amp; Spreadsheet saat online kembali.</span>
       </div>
       <span id="offlinePendingCount" class="shrink-0 font-mono text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/25 text-amber-300">0 antrean</span>
     </div>
@@ -99,7 +99,7 @@
       </div>
     </div>
 
-    <!-- Tombol Mode Perangkat: Multi-Scanner (Default) & Kamera -->
+    <!-- Tombol Mode Perangkat -->
     <div class="bg-slate-900 p-1.5 rounded-2xl border border-slate-800 grid grid-cols-2 gap-2">
       <button type="button" id="btnDeviceMultiScanner" onclick="setDeviceMode('MULTI_SCANNER')" class="py-2.5 px-3 rounded-xl font-extrabold text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition flex items-center justify-center gap-2">
         <i class="fa-solid fa-barcode"></i> Mode Multi-Scanner
@@ -109,14 +109,14 @@
       </button>
     </div>
 
-    <!-- Grid Utama: Kiri (Area Multi-Scanner / Kamera), Kanan (Status & Live Feed) -->
+    <!-- Grid Utama -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
 
       <!-- Kolom Kiri -->
       <div class="lg:col-span-7 space-y-3.5">
         <div id="cameraCard" class="bg-slate-900 rounded-2xl border-2 border-emerald-500/60 p-3.5 space-y-3 shadow-xl transition-colors">
 
-          <!-- MODE 1 (DEFAULT): MULTI-SCANNER -->
+          <!-- MODE 1: MULTI-SCANNER -->
           <div id="multiScannerAreaWrapper" class="space-y-3">
             <div class="bg-slate-950/85 border border-emerald-500/30 rounded-2xl p-4 flex items-start gap-3">
               <div class="w-11 h-11 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-xl shrink-0">
@@ -127,7 +127,7 @@
                   <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
                   <p class="font-extrabold text-emerald-300">Mode Multi-Scanner Aktif (1–5 Alat USB / Wireless)</p>
                 </div>
-                <p class="text-slate-400 leading-relaxed">Kamera dimatikan agar performa maksimal. Langsung pindai kartu QR Code menggunakan beberapa scanner sekaligus tanpa perlu klik kolom input.</p>
+                <p class="text-slate-400 leading-relaxed">Pindai kartu QR Code menggunakan scanner USB/wireless atau kamera. Data langsung masuk ke Supabase, tampil di Live Feed, dan diteruskan ke Spreadsheet.</p>
               </div>
             </div>
 
@@ -158,12 +158,10 @@
               </div>
             </div>
 
-            <!-- Kontainer Video -->
             <div class="relative rounded-2xl overflow-hidden bg-black h-[280px] sm:h-[340px] flex items-center justify-center">
               <video id="videoPreview" playsinline autoplay muted class="hidden"></video>
               <canvas id="scanCanvas" class="hidden"></canvas>
 
-              <!-- Bingkai Target Scan -->
               <div id="scanTargetBox" class="hidden absolute inset-0 pointer-events-none flex items-center justify-center">
                 <div id="targetFrame" class="w-56 h-56 sm:w-60 sm:h-60 border-2 border-emerald-400/80 rounded-2xl relative shadow-[0_0_0_9999px_rgba(2,6,23,0.45)]">
                   <div id="laserLine" class="scan-laser"></div>
@@ -187,7 +185,6 @@
               </button>
             </div>
 
-            <!-- Input Manual NIS/NIP saat Mode Kamera -->
             <div class="pt-2.5 border-t border-slate-800 space-y-1.5">
               <span class="text-[11px] text-slate-400 block"><i class="fa-solid fa-keyboard text-emerald-400 mr-1"></i>Input Manual NIS / NIP</span>
               <form onsubmit="handleManualInput(event)" class="flex gap-2">
@@ -202,7 +199,6 @@
 
       <!-- Kolom Kanan -->
       <div class="lg:col-span-5 space-y-3.5">
-        <!-- Kartu Status Scan Terakhir -->
         <div id="resultCard" class="bg-slate-900 rounded-2xl border border-slate-800 p-3.5 transition-all">
           <div class="flex items-center gap-3">
             <div id="resultIcon" class="w-11 h-11 rounded-xl bg-slate-800 text-slate-400 flex items-center justify-center text-lg shrink-0">
@@ -211,12 +207,11 @@
             <div class="min-w-0 flex-1">
               <span id="resultBadge" class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">MENUNGGU SCAN</span>
               <h2 id="resultTitle" class="font-extrabold text-sm text-white truncate mt-0.5">Arahkan Scanner ke QR Code</h2>
-              <p id="resultDesc" class="text-xs text-slate-400 truncate">Otomatis tersimpan ke Supabase &amp; Spreadsheet sekolah</p>
+              <p id="resultDesc" class="text-xs text-slate-400 truncate">Live Feed Supabase &amp; Spreadsheet Absensi</p>
             </div>
           </div>
         </div>
 
-        <!-- Live Feed Kehadiran Hari Ini (Real-Time Auto-Refresh 1.5 Detik dari Supabase) -->
         <div class="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
           <div class="px-4 py-2.5 border-b border-slate-800 flex flex-wrap justify-between items-center gap-2">
             <div class="flex items-center gap-2">
@@ -239,10 +234,9 @@
       </div>
 
     </div>
-
   </main>
 
-  <!-- Pop-up Notifikasi Konfirmasi Absen Masuk / Terlambat / Pulang Berhasil -->
+  <!-- Modal Notifikasi -->
   <div id="notifOverlay" onclick="hideNotifOverlay()" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 hidden items-center justify-center p-6 cursor-pointer transition-opacity">
     <div id="notifCard" class="bg-slate-900 border-2 border-emerald-500 rounded-3xl max-w-sm w-full p-7 text-center shadow-2xl space-y-4 transform transition-all scale-100">
       <div id="notifIconCircle" class="w-20 h-20 mx-auto rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-4xl shadow-lg">
@@ -269,6 +263,8 @@
 
     const SUPABASE_URL = "https://auaerziiutxpyogtvogb.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_X9aisTQPued7SWx1NcWx7g_dzCGXCu3";
+    // Isi dengan URL Web App Google Apps Script (/exec) untuk menulis ke sheet Absensi di Spreadsheet
+    const APPS_SCRIPT_URL = "";
 
     let scanMode = "IN";
     let deviceMode = "MULTI_SCANNER";
@@ -340,7 +336,7 @@
       if (icon && isManual) icon.classList.add("fa-spin");
 
       try {
-        const url = `${SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/master_users?select=id_user,nama,peran,kelas_jabatan`;
+        const url = `${SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/master_users?select=id_user,qr_code,nama,peran,kelas_jabatan`;
         const res = await fetch(url, {
           headers: {
             "apikey": SUPABASE_ANON_KEY,
@@ -356,17 +352,20 @@
         const freshMap = {};
         list.forEach(item => {
           const id = String(item.id_user || "").trim();
-          if (!id) return;
+          const qr = String(item.qr_code || "").trim();
+          if (!id && !qr) return;
           const entry = {
-            idUser: id,
+            idUser: id || qr,
             nama: String(item.nama || "").trim(),
             peran: String(item.peran || "Siswa").trim() || "Siswa",
             kelasJabatan: String(item.kelas_jabatan || "").trim()
           };
-          const lower = id.toLowerCase();
-          freshMap[lower] = entry;
-          const noZero = lower.replace(/^0+/, "");
-          if (noZero && !freshMap[noZero]) freshMap[noZero] = entry;
+          [id, qr].filter(Boolean).forEach(codeKey => {
+            const lower = codeKey.toLowerCase();
+            freshMap[lower] = entry;
+            const noZero = lower.replace(/^0+/, "");
+            if (noZero && !freshMap[noZero]) freshMap[noZero] = entry;
+          });
         });
 
         masterUsersMap = freshMap;
@@ -379,11 +378,9 @@
       }
     }
 
-    // ==================== KIRIM DATA ABSENSI KE SUPABASE ====================
-    async function kirimSatuJobKeSupabase(job) {
-      const baseUrl = `${SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/absensi?on_conflict=tanggal,id_user`;
-
-      const payload = job.mode === "OUT"
+    // ==================== KIRIM KE SUPABASE & SPREADSHEET (APPS SCRIPT) ====================
+    function buildAbsensiPayload(job) {
+      return job.mode === "OUT"
         ? {
             id_absen: `ABS-${job.tanggalScan}-${job.code}`,
             tanggal: job.tanggalScan,
@@ -392,7 +389,8 @@
             peran: job.peran || "Siswa",
             kelas_jabatan: job.kelasJabatan || "",
             jam_pulang: job.waktuScan,
-            metode: job.sourceLabel || "Multi-Scanner"
+            metode: job.sourceLabel || "Multi-Scanner",
+            mode: "OUT"
           }
         : {
             id_absen: `ABS-${job.tanggalScan}-${job.code}`,
@@ -404,8 +402,32 @@
             jam_masuk: job.waktuScan,
             status: job.isLate ? "Terlambat" : "Hadir",
             metode: job.sourceLabel || "Multi-Scanner",
-            keterangan: job.isLate ? "Terlambat" : "-"
+            keterangan: job.isLate ? "Terlambat" : "-",
+            mode: "IN"
           };
+    }
+
+    async function kirimKeSpreadsheetAppsScript(payload) {
+      const scriptUrl = String(APPS_SCRIPT_URL || "").trim();
+      if (!scriptUrl) return;
+
+      try {
+        await fetch(scriptUrl, {
+          method: "POST",
+          mode: "no-cors",
+          headers: {
+            "Content-Type": "text/plain;charset=utf-8"
+          },
+          body: JSON.stringify(payload)
+        });
+      } catch (e) {
+        console.error("Gagal kirim ke Spreadsheet Apps Script:", e);
+      }
+    }
+
+    async function kirimSatuJobKeSupabase(job) {
+      const baseUrl = `${SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/absensi?on_conflict=tanggal,id_user`;
+      const payload = buildAbsensiPayload(job);
 
       const response = await fetch(baseUrl, {
         method: "POST",
@@ -423,7 +445,17 @@
         throw new Error(`Supabase HTTP ${response.status}: ${errText}`);
       }
 
-      return await response.json();
+      const savedRows = await response.json();
+      const savedRow = Array.isArray(savedRows) && savedRows[0] ? savedRows[0] : {};
+      await kirimKeSpreadsheetAppsScript({
+        ...payload,
+        nama: savedRow.nama || payload.nama,
+        peran: savedRow.peran || payload.peran,
+        kelas_jabatan: savedRow.kelas_jabatan || payload.kelas_jabatan,
+        status: savedRow.status || payload.status
+      });
+
+      return savedRows;
     }
 
     // ==================== ANTREAN OFFLINE & STATUS JARINGAN ====================
@@ -1221,7 +1253,7 @@
         ? `Absen ${modeLabel} pukul ${waktuScan} • Terlambat`
         : (isOfflineNow
             ? `Tersimpan offline pukul ${waktuScan} • Akan dikirim otomatis saat online`
-            : `Absen ${modeLabel} tercatat (${timeNow}) • Mengirim ke Supabase...`);
+            : `Absen ${modeLabel} tercatat (${timeNow}) • Mengirim ke Supabase & Sheet...`);
 
       const userInfo = lookupMasterUser(cleanCode);
       const idFinal = userInfo ? userInfo.idUser : cleanCode;
@@ -1529,9 +1561,12 @@
         const nowObj = new Date();
         const todayStr = `${nowObj.getFullYear()}-${String(nowObj.getMonth() + 1).padStart(2, "0")}-${String(nowObj.getDate()).padStart(2, "0")}`;
         const baseUrl = SUPABASE_URL.replace(/\/+$/, "");
-        const url = `${baseUrl}/rest/v1/absensi?tanggal=eq.${encodeURIComponent(todayStr)}&select=*`;
+        const params = new URLSearchParams({
+          tanggal: `eq.${todayStr}`,
+          select: "*"
+        });
 
-        const response = await fetch(url, {
+        const response = await fetch(`${baseUrl}/rest/v1/absensi?${params.toString()}`, {
           method: "GET",
           headers: {
             "apikey": SUPABASE_ANON_KEY,
