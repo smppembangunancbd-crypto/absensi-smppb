@@ -1202,7 +1202,7 @@
         ? `Absen ${modeLabel} pukul ${waktuScan} • Terlambat`
         : (isOfflineNow
             ? `Tersimpan offline pukul ${waktuScan} • Akan dikirim otomatis saat online`
-            : `Absen ${modeLabel} tercatat (${timeNow}) • Mengirim ke Spreadsheet...`);
+            : `Absen ${modeLabel} tercatat (${timeNow}) • Mengirim ke Supabase...`);
 
       showResult(lateInfo.isLate ? "late" : "success", statusBadgeText, `ID: ${cleanCode}`, instantMsg);
       if (syncQueue.length <= 1) {
@@ -1237,8 +1237,7 @@
         tanggalScan,
         timeNow,
         isLate: lateInfo.isLate,
-        lateText: lateInfo.text,
-        gasUrl
+        lateText: lateInfo.text
       });
       persistOfflineQueue();
       updateSyncBadge();
