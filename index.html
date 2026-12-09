@@ -69,7 +69,7 @@
   <main class="max-w-lg lg:max-w-6xl w-full mx-auto px-4 py-4 flex-1 space-y-3.5">
 
     <!-- Peringatan URL GAS -->
-    <div id="alertNoUrl" class="bg-amber-500/15 border border-amber-500/40 rounded-2xl p-3.5 text-xs text-amber-200 flex items-start gap-3">
+    <div id="alertNoUrl" class="hidden bg-amber-500/15 border border-amber-500/40 rounded-2xl p-3.5 text-xs text-amber-200 flex items-start gap-3">
       <i class="fa-solid fa-triangle-exclamation text-amber-400 text-base mt-0.5"></i>
       <div class="flex-1">
         <p class="font-bold text-amber-300">URL Web App Google Apps Script Belum Diatur</p>
@@ -683,8 +683,8 @@
     }
 
     function updateUrlAlertVisibility() {
-      const hasUrl = getGasUrl().startsWith("http");
-      document.getElementById("alertNoUrl").classList.toggle("hidden", hasUrl);
+      const el = document.getElementById("alertNoUrl");
+      if (el) el.classList.add("hidden");
     }
 
     function toggleConfigModal() {
@@ -1514,9 +1514,6 @@
     });
 
     async function fetchLiveAttendanceFeed(isManual = false) {
-      const gasUrl = getGasUrl();
-      if (!gasUrl || !gasUrl.startsWith("http")) return;
-
       if (isFetchingLiveFeed && !isManual && (Date.now() - fetchStartedAt) < 5000) {
         return;
       }
@@ -1532,38 +1529,55 @@
       const timeoutId = setTimeout(() => controller.abort(), 4500);
 
       try {
-        const separator = gasUrl.includes("?") ? "&" : "?";
-        const url = `${gasUrl}${separator}action=liveFeed&_=${Date.now()}`;
+        const nowObj = new Date();
+        const todayStr = `${nowObj.getFullYear()}-${String(nowObj.getMonth() + 1).padStart(2, "0")}-${String(nowObj.getDate()).padStart(2, "0")}`;
+        const baseUrl = SUPABASE_URL.replace(/\/+$/, "");
+        const url = `${baseUrl}/rest/v1/absensi?tanggal=eq.${encodeURIComponent(todayStr)}&select=id_user,nama,peran,kelas_jabatan,jam_masuk,jam_pulang,status,metode&order=created_at.desc`;
+
         const response = await fetch(url, {
           method: "GET",
-          redirect: "follow",
+          headers: {
+            "apikey": SUPABASE_ANON_KEY,
+            "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+            "Accept": "application/json"
+          },
           cache: "no-store",
           signal: controller.signal
         });
 
-        const rawText = await response.text();
-        let res = null;
-        try {
-          res = JSON.parse(rawText);
-        } catch (parseErr) {
-          if (updEl) updEl.textContent = "Cek Deployment GAS";
-          if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-rose-500";
-          return;
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
         }
 
-        if (res && res.success && Array.isArray(res.data)) {
+        const rows = await response.json();
+        if (Array.isArray(rows)) {
           updateNetworkUI();
-          if (res.schedule) {
-            todayScheduleConfig = Object.assign(todayScheduleConfig, res.schedule);
-            evaluateAutoScanMode();
-          }
-          mergeSpreadsheetLiveFeed(res.data);
-          const nowStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+          // Petakan kolom snake_case Supabase ke format mergeSpreadsheetLiveFeed + fallback masterUsersMap
+          const mappedRows = rows.map(r => {
+            const idUser = String(r.id_user || "").trim();
+            const master = typeof lookupMasterUser === "function" ? lookupMasterUser(idUser) : null;
+            return {
+              idUser: idUser,
+              nama: String(r.nama || "").trim() || (master ? master.nama : idUser),
+              peran: String(r.peran || "").trim() || (master ? master.peran : "Siswa"),
+              kelasJabatan: String(r.kelas_jabatan || "").trim() || (master ? master.kelasJabatan : ""),
+              jamMasuk: String(r.jam_masuk || "").trim(),
+              jamPulang: String(r.jam_pulang || "").trim(),
+              status: String(r.status || "Hadir").trim(),
+              metode: String(r.metode || "").trim()
+            };
+          });
+
+          mergeSpreadsheetLiveFeed(mappedRows);
+
+          const nowStr = new Date().toLocaleTimeString("id-ID", {
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit"
+          });
           if (updEl) updEl.textContent = `Live • ${nowStr}`;
           if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping";
-        } else {
-          if (updEl) updEl.textContent = "Menunggu data...";
-          if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400";
         }
       } catch (e) {
         updateNetworkUI();
