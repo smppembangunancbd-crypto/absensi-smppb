@@ -605,18 +605,19 @@
       const found = localDirectoryMap[key];
       if (found) {
         return {
+          foundInCache: true,
           nama: found.nama,
           kelasJabatan: found.kelasJabatan,
           displayTitle: found.kelasJabatan ? `${found.nama} (${found.kelasJabatan})` : found.nama
         };
       }
       return {
-        nama: "Peserta Terdeteksi",
-        kelasJabatan: "Menyelaraskan data...",
-        displayTitle: "Peserta Terdeteksi"
+        foundInCache: false,
+        nama: "Memverifikasi Kartu...",
+        kelasJabatan: "Kode: " + key,
+        displayTitle: "Memverifikasi (" + key + ")"
       };
     }
-
     function isModalOpen(id) {
       const el = document.getElementById(id);
       return Boolean(el && !el.classList.contains("hidden"));
@@ -1408,26 +1409,28 @@
           : `Tercatat ${modeLabel} pukul ${waktuScanAktual} WIB`
       );
 
-      if (scanMode === "OUT") {
-        speakIndonesian(`${spokenName}, absen pulang berhasil.`);
-      } else if (isLateLocal) {
-        speakIndonesian(`${spokenName}, terlambat.`);
-      } else {
-        speakIndonesian(`${spokenName}, absen masuk berhasil.`);
+      // Hanya ucapkan TTS langsung jika nama & kelas sudah ada di cache lokal
+      if (userDisplay.foundInCache) {
+        if (scanMode === "OUT") {
+          speakIndonesian(`${spokenName}, absen pulang berhasil.`);
+        } else if (isLateLocal) {
+          speakIndonesian(`${spokenName}, terlambat.`);
+        } else {
+          speakIndonesian(`${spokenName}, absen masuk berhasil.`);
+        }
       }
 
       const logId = Date.now() + "_" + Math.random().toString(36).slice(2, 6);
       prependHistory(waktuScanAktual, userDisplay.displayTitle, `Absen ${modeLabel} • ${sourceLabel}`, true, logId);
 
       syncQueue.push({
-        logId,
+        logId: logId,
         code: cleanCode,
         mode: scanMode,
-        modeLabel,
-        sourceLabel,
+        modeLabel: modeLabel,
         waktuScan: waktuScanAktual,
-        wasLateLocal: isLateLocal,
-        gasUrl
+        wasInCache: userDisplay.foundInCache,
+        wasLateLocal: isLateLocal
       });
       saveSyncQueueToStorage();
       updateSyncBadge();
@@ -1439,97 +1442,141 @@
 
     const inFlightUserCodes = new Set();
 
-    function processSyncQueue() {
-      if (!navigator.onLine) {
-        consecutiveNetFails = Math.max(consecutiveNetFails, 2);
-        updateSyncBadge();
+    async function processSyncQueue() {
+      if (isSyncing || syncQueue.length === 0) return;
+      isSyncing = true;
+      updateQueueCounter();
+
+      const job = syncQueue[0];
+
+      try {
+        const res = await new Promise((resolve, reject) => {
+          // Jalur 1: Jika dijalankan langsung di dalam Web App Google Apps Script
+          if (typeof google !== "undefined" && google.script && google.script.run) {
+            google.script.run
+              .withSuccessHandler((response) => {
+                if (typeof response === "string") {
+                  try {
+                    resolve(JSON.parse(response));
+                  } catch (e) {
+                    resolve({ success: false, message: response });
+                  }
+                } else {
+                  resolve(response);
+                }
+              })
+              .withFailureHandler((err) => reject(err))
+              .processAttendance({
+                qrCode: job.code,
+                mode: job.mode,
+                waktuClient: job.waktuScan
+              });
+            return;
+          }
+
+          // Jalur 2: Jika di-hosting di luar GAS (Blogger/Vercel/Lokal) memakai fetch
+          if (typeof GAS_WEB_APP_URL !== "undefined" && GAS_WEB_APP_URL) {
+            fetch(GAS_WEB_APP_URL, {
+              method: "POST",
+              body: JSON.stringify({
+                action: "scan",
+                qrCode: job.code,
+                mode: job.mode,
+                waktuClient: job.waktuScan
+              })
+            })
+              .then((r) => r.json())
+              .then((data) => resolve(data))
+              .catch((err) => reject(err));
+          } else {
+            reject(new Error("Koneksi backend GAS tidak ditemukan."));
+          }
+        });
+
+        // Hapus job dari antrean karena sudah diproses server
+        syncQueue.shift();
+        updateQueueCounter();
+
+        if (res && res.success) {
+          const namaAsli = (res.data && res.data.nama) ? res.data.nama : resolveUserDisplay(job.code).nama;
+          const kelasAsli = (res.data && res.data.kelasJabatan) ? res.data.kelasJabatan : "";
+          const namaLengkap = kelasAsli ? `${namaAsli} (${kelasAsli})` : namaAsli;
+          const fullMsg = res.message || `Absen ${job.modeLabel} tersimpan (${job.waktuScan})`;
+          const serverSaysLate = String(fullMsg).toLowerCase().includes("terlambat");
+
+          // 1. Simpan ke cache lokal agar scan berikutnya langsung instan
+          const upperKey = String(job.code || "").trim().toUpperCase();
+          if (upperKey && res.data && res.data.nama) {
+            localDirectoryMap[upperKey] = {
+              id: res.data.idUser || upperKey,
+              nama: namaAsli,
+              kelasJabatan: kelasAsli
+            };
+            try {
+              localStorage.setItem(DIRECTORY_CACHE_KEY, JSON.stringify(localDirectoryMap));
+            } catch (e) {}
+          }
+
+          // 2. Perbarui riwayat & kartu status utama
+          updateHistoryItem(job.logId, namaLengkap, fullMsg, true);
+          showResult(
+            "success",
+            serverSaysLate ? "TERSIMPAN • TERLAMBAT" : `TERSIMPAN • ${job.modeLabel}`,
+            namaLengkap,
+            fullMsg
+          );
+
+          // 3. Perbarui teks pop-up modal jika masih terbuka di layar
+          const overlay = document.getElementById("notifOverlay");
+          if (overlay && !overlay.classList.contains("hidden")) {
+            document.getElementById("notifName").innerHTML = kelasAsli
+              ? `${namaAsli}<span class="block text-sm font-bold text-emerald-400 mt-1">${kelasAsli}</span>`
+              : namaAsli;
+            document.getElementById("notifDetail").textContent = fullMsg;
+          }
+
+          // 4. Ucapkan nama & kelas jika tadi belum ada di cache lokal (atau status terlambat berubah)
+          if (!job.wasInCache || (serverSaysLate && !job.wasLateLocal)) {
+            const spokenServerName = cleanNameForSpeech(namaAsli);
+            if (job.mode === "OUT") {
+              speakIndonesian(`${spokenServerName}, absen pulang berhasil.`);
+            } else if (serverSaysLate) {
+              speakIndonesian(`${spokenServerName}, terlambat.`);
+            } else {
+              speakIndonesian(`${spokenServerName}, absen masuk berhasil.`);
+            }
+          }
+        } else {
+          // Jika server menolak scan (kartu tidak terdaftar / sudah absen)
+          const errMsg = (res && res.message) ? res.message : "Kartu tidak terdaftar atau gagal diproses.";
+          updateHistoryItem(job.logId, `Gagal (${job.code})`, errMsg, false);
+          showResult("error", "SCAN DITOLAK", `Kode: ${job.code}`, errMsg);
+
+          const overlay = document.getElementById("notifOverlay");
+          if (overlay && !overlay.classList.contains("hidden")) {
+            const iconEl = document.getElementById("notifIcon");
+            const badgeEl = document.getElementById("notifBadge");
+            if (iconEl) iconEl.textContent = "❌";
+            if (badgeEl) badgeEl.textContent = "GAGAL VERIFIKASI";
+            document.getElementById("notifName").textContent = "Kartu Ditolak";
+            document.getElementById("notifDetail").textContent = errMsg;
+          }
+          speakIndonesian(errMsg);
+        }
+      } catch (err) {
+        console.error("Error saat sinkronisasi ke server:", err);
+        // Jika jaringan terputus, tunggu 3 detik lalu ulangi antrean paling depan
+        setTimeout(() => {
+          isSyncing = false;
+          processSyncQueue();
+        }, 3000);
         return;
       }
 
-      while (activeSyncWorkers < MAX_PARALLEL_WORKERS && syncQueue.length > 0) {
-        const nextIdx = syncQueue.findIndex(item => !inFlightUserCodes.has(item.code.toUpperCase()));
-        if (nextIdx === -1) break;
-
-        const job = syncQueue.splice(nextIdx, 1)[0];
-        saveSyncQueueToStorage();
-
-        const userKey = job.code.toUpperCase();
-        inFlightUserCodes.add(userKey);
-        activeSyncWorkers++;
-        updateSyncBadge();
-
-        let hadNetworkError = false;
-
-        fetch(job.gasUrl, {
-          method: "POST",
-          redirect: "follow",
-          cache: "no-store",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({
-            idUser: job.code,
-            mode: job.mode,
-            metode: job.sourceLabel || "Scanner USB/Wireless",
-            waktuOverride: job.waktuScan
-          })
-        })
-          .then(response => {
-            if (!response.ok) throw new Error("HTTP " + response.status);
-            markConnectionHealthy();
-            return response.json();
-          })
-          .then(res => {
-            markConnectionHealthy();
-            if (res.success) {
-              const namaAsli = res.data && res.data.nama ? res.data.nama : resolveUserDisplay(job.code).nama;
-              const namaLengkap = res.data ? `${res.data.nama} (${res.data.kelasJabatan})` : resolveUserDisplay(job.code).displayTitle;
-              const fullMsg = res.message || `Absen ${job.modeLabel} tersimpan (${job.waktuScan})`;
-              const serverSaysLate = String(fullMsg).toLowerCase().includes("terlambat");
-
-              updateHistoryItem(job.logId, namaLengkap, fullMsg, true);
-              showResult("success", serverSaysLate ? "TERSIMPAN • TERLAMBAT" : `TERSIMPAN • ${job.modeLabel}`, namaLengkap, fullMsg);
-
-              const cachedBefore = resolveUserDisplay(job.code).nama === "Peserta Terdeteksi";
-              if (cachedBefore || (serverSaysLate && !job.wasLateLocal)) {
-                const spokenServerName = cleanNameForSpeech(namaAsli);
-                if (job.mode === "OUT") {
-                  speakIndonesian(`${spokenServerName}, absen pulang berhasil.`);
-                } else if (serverSaysLate) {
-                  speakIndonesian(`${spokenServerName}, terlambat.`);
-                } else {
-                  speakIndonesian(`${spokenServerName}, absen masuk berhasil.`);
-                }
-              }
-            } else {
-              const lowerMsg = String(res.message || "").toLowerCase();
-              if (!lowerMsg.includes("sudah") && !lowerMsg.includes("telah")) {
-                unmarkAttendedToday(job.code, job.mode);
-              }
-              playBeep(false);
-              const errMsg = res.message || "Kartu tidak terdaftar di database.";
-              const dispObj = resolveUserDisplay(job.code);
-              const spokenErrName = cleanNameForSpeech(dispObj.nama);
-              updateHistoryItem(job.logId, dispObj.displayTitle, errMsg, false);
-              showResult("error", "DITOLAK SERVER", dispObj.displayTitle, errMsg);
-              showErrorModal(dispObj.displayTitle, errMsg);
-              speakIndonesian(`Maaf, ${spokenErrName}, absen gagal.`);
-            }
-          })
-          .catch(() => {
-            hadNetworkError = true;
-            markConnectionFailed();
-            syncQueue.unshift(job);
-            saveSyncQueueToStorage();
-          })
-          .finally(() => {
-            inFlightUserCodes.delete(userKey);
-            activeSyncWorkers--;
-            updateSyncBadge();
-            if (syncQueue.length > 0 && navigator.onLine) {
-              setTimeout(processSyncQueue, hadNetworkError ? 2000 : 15);
-            } else if (activeSyncWorkers === 0) {
-              fetchLiveAttendanceFeed(false);
-            }
-          });
+      isSyncing = false;
+      // Lanjutkan ke antrean berikutnya jika masih ada
+      if (syncQueue.length > 0) {
+        processSyncQueue();
       }
     }
 
