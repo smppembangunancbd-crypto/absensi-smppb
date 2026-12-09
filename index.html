@@ -25,7 +25,7 @@
       100% { top: 85%; }
     }
     @keyframes rowSlideIn {
-      from { opacity: 0; transform: translateY(-8px); background-color: rgba(16, 185, 129, 0.22); }
+      from { opacity: 0; transform: translateY(-8px); background-color: rgba(16, 185, 129, 0.18); }
       to { opacity: 1; transform: translateY(0); background-color: transparent; }
     }
     .new-live-row {
@@ -48,12 +48,8 @@
         </div>
       </div>
       <div class="flex items-center gap-1.5">
-        <span id="networkStatusPill" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-bold text-emerald-300" title="Status Koneksi Internet">
-          <span id="networkStatusDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
-          <span id="networkStatusText">Online</span>
-        </span>
-        <span id="activeDevicePill" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-[11px] font-bold text-emerald-300">
-          <i class="fa-solid fa-camera"></i> Kamera Aktif
+        <span id="hwScannerStatusPill" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-[11px] font-bold text-emerald-300" title="Siap menerima input 2+ scanner USB / Wireless sekaligus">
+          <i class="fa-solid fa-barcode"></i> 2+ Scanner Aktif
         </span>
         <button type="button" id="btnAudio" onclick="toggleSound()" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs font-bold" title="Suara Notifikasi">
           <i class="fa-solid fa-volume-high"></i>
@@ -75,15 +71,6 @@
         <p class="font-bold text-amber-300">URL Web App Google Apps Script Belum Diatur</p>
         <p class="mt-0.5 leading-relaxed">Klik tombol <b>URL GAS</b> di kanan atas dan tempelkan link deployment <code>/exec</code> Anda.</p>
       </div>
-    </div>
-
-    <!-- Banner Mode Offline (Hanya Muncul Saat Internet Mati) -->
-    <div id="offlineBanner" class="hidden bg-amber-500/15 border border-amber-500/40 rounded-2xl px-3.5 py-2.5 text-xs text-amber-200 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-2.5">
-        <i class="fa-solid fa-wifi text-amber-400"></i>
-        <span><b>Mode Offline Aktif:</b> Koneksi internet terputus. Hasil scan &amp; jam absen tetap tersimpan lokal dan otomatis dikirim saat internet menyala kembali.</span>
-      </div>
-      <span id="offlinePendingCount" class="shrink-0 font-mono text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/25 text-amber-300">0 antrean</span>
     </div>
 
     <!-- Baris Atas: Info Jadwal + Mode Masuk/Pulang -->
@@ -108,25 +95,25 @@
       </div>
     </div>
 
-    <!-- Tombol Mode Perangkat: Hanya Kamera & Multi-Scanner -->
+    <!-- Tombol Mode Perangkat Scanner -->
     <div class="bg-slate-900 p-1.5 rounded-2xl border border-slate-800 grid grid-cols-2 gap-2">
-      <button type="button" id="btnDeviceCamera" onclick="setDeviceMode('CAMERA')" class="py-2.5 px-3 rounded-xl font-extrabold text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition flex items-center justify-center gap-2">
-        <i class="fa-solid fa-camera"></i> Mode Kamera
+      <button type="button" id="btnDeviceHybrid" onclick="setScannerDeviceMode('HYBRID')" class="py-2 px-3 rounded-xl font-extrabold text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition flex items-center justify-center gap-2">
+        <i class="fa-solid fa-camera"></i> Kamera + Multi-Scanner
       </button>
-      <button type="button" id="btnDeviceMultiScanner" onclick="setDeviceMode('MULTI_SCANNER')" class="py-2.5 px-3 rounded-xl font-extrabold text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-2">
-        <i class="fa-solid fa-barcode"></i> Mode Multi-Scanner
+      <button type="button" id="btnDeviceHardwareOnly" onclick="setScannerDeviceMode('HARDWARE_ONLY')" class="py-2 px-3 rounded-xl font-extrabold text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-2">
+        <i class="fa-solid fa-barcode"></i> Mode 2+ Scanner USB/Wireless
       </button>
     </div>
 
-    <!-- Grid Utama: Kiri (Area Kamera / Multi-Scanner), Kanan (Status & Live Feed) -->
+    <!-- Grid Utama: Kiri (Kamera & Scanner USB/Wireless), Kanan (Status & Live Feed) -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
 
       <!-- Kolom Kiri -->
       <div class="lg:col-span-7 space-y-3.5">
         <div id="cameraCard" class="bg-slate-900 rounded-2xl border-2 border-emerald-500/60 p-3.5 space-y-3 shadow-xl transition-colors">
 
-          <!-- MODE 1: KAMERA -->
-          <div id="cameraAreaWrapper" class="space-y-3">
+          <!-- Bagian Kamera (Otomatis sembunyi jika Mode Khusus 2+ Scanner USB/Wireless aktif) -->
+          <div id="cameraVisualSection" class="space-y-3">
             <div class="flex items-center justify-between text-xs gap-2">
               <span id="camStatusLabel" class="inline-flex items-center gap-1.5 font-bold text-emerald-400">
                 <span id="camStatusDot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
@@ -138,7 +125,7 @@
             </div>
 
             <!-- Kontainer Video -->
-            <div class="relative rounded-2xl overflow-hidden bg-black h-[260px] sm:h-[310px] flex items-center justify-center">
+            <div class="relative rounded-2xl overflow-hidden bg-black h-[250px] sm:h-[300px] flex items-center justify-center">
               <video id="videoPreview" playsinline autoplay muted class="hidden"></video>
               <canvas id="scanCanvas" class="hidden"></canvas>
 
@@ -153,7 +140,7 @@
                 <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-2xl">
                   <i class="fa-solid fa-camera"></i>
                 </div>
-                <p class="text-xs text-slate-400">Tekan tombol di bawah untuk menyalakan kamera live.</p>
+                <p class="text-xs text-slate-400">Tekan tombol di bawah untuk menyalakan kamera atau arahkan scanner USB/Wireless.</p>
               </div>
             </div>
 
@@ -165,44 +152,45 @@
                 <i class="fa-solid fa-stop"></i> Hentikan Kamera
               </button>
             </div>
+          </div>
 
-            <!-- Input Manual NIS/NIP saat Mode Kamera -->
-            <div class="pt-2.5 border-t border-slate-800 space-y-1.5">
-              <span class="text-[11px] text-slate-400 block"><i class="fa-solid fa-keyboard text-emerald-400 mr-1"></i>Input Manual NIS / NIP</span>
-              <form onsubmit="handleManualInput(event)" class="flex gap-2">
-                <input type="text" id="manualCodeInput" autocomplete="off" placeholder="Ketik NIS/NIP jika QR tidak terbaca..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-                <button type="submit" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shrink-0">Kirim</button>
-              </form>
+          <!-- Banner Mode Khusus 2+ Scanner USB/Wireless -->
+          <div id="hardwareModeBanner" class="hidden bg-slate-950/90 border border-emerald-500/30 rounded-2xl p-4 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="inline-flex items-center gap-2 text-xs font-extrabold text-emerald-400">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+                MODE MULTI-SCANNER AKTIF (2–5 ALAT SEKALIGUS)
+              </span>
+              <span id="parallelWorkerBadge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
+                Jalur Kirim: 0/3 Aktif
+              </span>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Kamera dimatikan otomatis agar performa maksimal. Colokkan <b>2 atau lebih scanner USB / Wireless</b> ke komputer ini—semua alat bisa langsung memindai bergantian atau berbarengan tanpa klik kolom input.
+            </p>
+            <div class="grid grid-cols-2 gap-2 pt-1 text-[11px]">
+              <div class="bg-slate-900 border border-slate-800 rounded-xl p-2.5">
+                <span class="text-slate-400 block">Jalur Scanner 1</span>
+                <span id="lane1Status" class="font-mono font-bold text-emerald-300 truncate block mt-0.5">Siap Scan...</span>
+              </div>
+              <div class="bg-slate-900 border border-slate-800 rounded-xl p-2.5">
+                <span class="text-slate-400 block">Jalur Scanner 2</span>
+                <span id="lane2Status" class="font-mono font-bold text-blue-300 truncate block mt-0.5">Siap Scan...</span>
+              </div>
             </div>
           </div>
 
-          <!-- MODE 2: MULTI-SCANNER -->
-          <div id="multiScannerAreaWrapper" class="hidden space-y-3">
-            <div class="bg-slate-950/85 border border-emerald-500/30 rounded-2xl p-4 flex items-start gap-3">
-              <div class="w-11 h-11 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-xl shrink-0">
-                <i class="fa-solid fa-barcode"></i>
-              </div>
-              <div class="text-xs space-y-1">
-                <div class="flex items-center gap-2">
-                  <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                  <p class="font-extrabold text-emerald-300">Mode Multi-Scanner Aktif (1–5 Alat USB / Wireless)</p>
-                </div>
-                <p class="text-slate-400 leading-relaxed">Kamera dimatikan agar performa maksimal. Langsung pindai kartu QR Code menggunakan beberapa scanner sekaligus tanpa perlu klik kolom input.</p>
-              </div>
+          <!-- Input Scanner USB / Wireless / Manual -->
+          <div id="hwInputWrapper" class="pt-2.5 border-t border-slate-800 space-y-1.5">
+            <div class="flex items-center justify-between text-[11px] text-slate-400">
+              <span><i class="fa-solid fa-barcode text-emerald-400 mr-1"></i>Scanner USB / Wireless (2+ Alat) & Input Manual</span>
+              <span id="lastHwSource" class="font-mono text-[10px] text-slate-500">Siap terima Enter/Tab</span>
             </div>
-
-            <div class="space-y-1.5">
-              <div class="flex items-center justify-between text-[11px] text-slate-400">
-                <span><i class="fa-solid fa-barcode text-emerald-400 mr-1"></i>Tangkap Input Multi-Scanner USB / Wireless</span>
-                <span id="lastHwSource" class="font-mono text-[10px] text-slate-500">Siap terima Enter/Tab</span>
-              </div>
-              <form onsubmit="handleMultiScannerInput(event)" class="flex gap-2">
-                <input type="text" id="multiScannerInput" autocomplete="off" placeholder="Arahkan Scanner USB/Wireless ke QR Code..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-                <button type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shrink-0">Kirim</button>
-              </form>
-            </div>
+            <form onsubmit="handleManualInput(event)" class="flex gap-2">
+              <input type="text" id="manualCodeInput" autocomplete="off" placeholder="Scan QR/Barcode (2+ Scanner) atau ketik NIS/NIP..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <button type="submit" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shrink-0">Kirim</button>
+            </form>
           </div>
-
         </div>
       </div>
 
@@ -222,16 +210,19 @@
           </div>
         </div>
 
-        <!-- Live Feed Kehadiran Hari Ini (Real-Time Auto-Refresh 1.5 Detik) -->
+        <!-- Live Feed Kehadiran Hari Ini -->
         <div class="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
           <div class="px-4 py-2.5 border-b border-slate-800 flex flex-wrap justify-between items-center gap-2">
             <div class="flex items-center gap-2">
-              <span id="liveDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+              <span id="liveDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
               <h3 class="text-xs font-extrabold text-slate-200">Live Feed Kehadiran Hari Ini</h3>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-1.5">
               <span id="syncStatusBadge" class="hidden text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 animate-pulse">Sync 0...</span>
-              <span id="liveLastUpdate" class="text-[10px] font-mono text-emerald-300">Menghubungkan...</span>
+              <span id="liveLastUpdate" class="text-[10px] font-mono text-slate-400">Auto 2.5d</span>
+              <button type="button" id="btnToggleAutoRefresh" onclick="toggleLivePolling()" class="px-2 py-0.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-[10px] font-extrabold" title="Jeda / Lanjutkan Auto-Refresh">
+                AUTO: ON
+              </button>
               <button type="button" onclick="fetchLiveAttendanceFeed(true)" class="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]" title="Segarkan Sekarang">
                 <i id="liveRefreshIcon" class="fa-solid fa-arrows-rotate"></i>
               </button>
@@ -248,7 +239,7 @@
 
   </main>
 
-  <!-- Pop-up Notifikasi Konfirmasi Absen Masuk / Terlambat / Pulang Berhasil -->
+  <!-- Pop-up Notifikasi Konfirmasi Absen Masuk / Terlambat / Pulang Berhasil (Hanya Menampilkan ID) -->
   <div id="notifOverlay" onclick="hideNotifOverlay()" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 hidden items-center justify-center p-6 cursor-pointer transition-opacity">
     <div id="notifCard" class="bg-slate-900 border-2 border-emerald-500 rounded-3xl max-w-sm w-full p-7 text-center shadow-2xl space-y-4 transform transition-all scale-100">
       <div id="notifIconCircle" class="w-20 h-20 mx-auto rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-4xl shadow-lg">
@@ -258,9 +249,9 @@
         <span id="notifBadge" class="inline-block px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-emerald-500/20 text-emerald-300">
           ABSEN MASUK BERHASIL
         </span>
-        <h2 id="notifName" class="text-xl font-extrabold text-white leading-snug pt-1">Nama Siswa / Guru</h2>
+        <h2 id="notifName" class="text-2xl font-extrabold font-mono text-white leading-snug pt-1 break-all">ID</h2>
         <p id="notifDetail" class="text-sm font-medium text-slate-300">Tercatat hadir pada pukul 07:05</p>
-        <p id="notifLateNote" class="hidden text-xs font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded-xl px-3 py-1.5 mt-1"></p>
+        <p id="notifLateNote" class="hidden text-xs font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded-xl px-3 py-1.5 mt-2"></p>
         <p class="text-[11px] text-slate-500 pt-2">Ketuk layar atau tunggu sebentar untuk lanjut</p>
       </div>
     </div>
@@ -287,12 +278,65 @@
   <script>
     const GAS_URL_KEY = "smp_pembangunan_gas_webapp_url";
     const DAILY_LOCK_PREFIX = "smp_pembangunan_absen_harian_";
-    const OFFLINE_QUEUE_KEY = "smp_pembangunan_offline_sync_queue_v1";
-    const DEVICE_MODE_KEY = "smp_pembangunan_device_mode_v2";
-    const LIVE_POLL_INTERVAL_MS = 1500;
+    const DIRECTORY_CACHE_KEY = "smp_pembangunan_directory_v1";
+    const DEVICE_MODE_KEY = "smp_pembangunan_scanner_device_mode";
+    const LIVE_POLL_INTERVAL_MS = 2500;
+    let localDirectoryMap = {};
+
+    function loadDirectoryFromCache() {
+      try {
+        const raw = localStorage.getItem(DIRECTORY_CACHE_KEY);
+        if (raw) {
+          localDirectoryMap = JSON.parse(raw) || {};
+        }
+      } catch (e) {
+        localDirectoryMap = {};
+      }
+    }
+
+    function saveDirectoryToCache(dirArray) {
+      if (!Array.isArray(dirArray)) return;
+      const map = {};
+      dirArray.forEach(item => {
+        const idKey = String(item.id || "").trim().toUpperCase();
+        const qrKey = String(item.qrCode || item.id || "").trim().toUpperCase();
+        const infoObj = {
+          id: item.id,
+          nama: item.nama || idKey,
+          kelasJabatan: item.info || ""
+        };
+        if (idKey) map[idKey] = infoObj;
+        if (qrKey) map[qrKey] = infoObj;
+      });
+      localDirectoryMap = map;
+      try {
+        localStorage.setItem(DIRECTORY_CACHE_KEY, JSON.stringify(map));
+      } catch (e) {}
+    }
+
+    function resolveUserDisplay(code) {
+      const key = String(code || "").trim().toUpperCase();
+      const found = localDirectoryMap[key];
+      if (found) {
+        return {
+          id: found.id || code,
+          nama: found.nama,
+          kelasJabatan: found.kelasJabatan,
+          displayTitle: found.kelasJabatan ? `${found.nama} (${found.kelasJabatan})` : found.nama
+        };
+      }
+      return {
+        id: code,
+        nama: `Peserta (${code})`,
+        kelasJabatan: "Memuat data...",
+        displayTitle: `Peserta (${code})`
+      };
+    }
+
     let scanMode = "IN";
-    let deviceMode = "CAMERA";
+    let scannerDeviceMode = "HYBRID"; // HYBRID | HARDWARE_ONLY
     let isAutoScheduleMode = true;
+    let isLivePollingEnabled = true;
     let todayScheduleConfig = {
       hari: "",
       jamMasuk: "07:00",
@@ -312,98 +356,17 @@
     let sessionLogs = [];
     let notifTimeout = null;
     let syncQueue = [];
-    let isSyncWorkerRunning = false;
-    let offlineRetryTimer = null;
+    let activeSyncWorkers = 0;
+    const MAX_PARALLEL_WORKERS = 3;
     let knownRowKeys = new Set();
     let livePollTimer = null;
     let isFetchingLiveFeed = false;
-    let fetchStartedAt = 0;
 
-    // Buffer khusus input multi-scanner USB / Wireless (1–5 alat)
+    // Buffer khusus 2+ scanner USB / Wireless (HID Keyboard Emulation)
     let hwScanBuffer = "";
     let hwLastKeyTime = 0;
     let hwFlushTimer = null;
-
-    function loadOfflineQueue() {
-      try {
-        const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
-        const parsed = raw ? JSON.parse(raw) : [];
-        syncQueue = Array.isArray(parsed) ? parsed : [];
-      } catch (e) {
-        syncQueue = [];
-      }
-    }
-
-    function persistOfflineQueue() {
-      try {
-        localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(syncQueue));
-      } catch (e) {}
-    }
-
-    function updateNetworkUI() {
-      const online = navigator.onLine;
-      const pill = document.getElementById("networkStatusPill");
-      const dot = document.getElementById("networkStatusDot");
-      const txt = document.getElementById("networkStatusText");
-      const banner = document.getElementById("offlineBanner");
-      const pendingBadge = document.getElementById("offlinePendingCount");
-
-      if (pill && dot && txt) {
-        if (online) {
-          pill.className = "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-bold text-emerald-300";
-          dot.className = "w-2 h-2 rounded-full bg-emerald-400";
-          txt.textContent = "Online";
-        } else {
-          pill.className = "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-[11px] font-bold text-amber-300";
-          dot.className = "w-2 h-2 rounded-full bg-amber-400 animate-ping";
-          txt.textContent = "Offline";
-        }
-      }
-
-      if (banner) {
-        banner.classList.toggle("hidden", online);
-        if (pendingBadge) {
-          pendingBadge.textContent = `${syncQueue.length} antrean`;
-        }
-      }
-    }
-
-    function setDeviceMode(mode, autoStartCam = true) {
-      deviceMode = mode === "MULTI_SCANNER" ? "MULTI_SCANNER" : "CAMERA";
-      try {
-        localStorage.setItem(DEVICE_MODE_KEY, deviceMode);
-      } catch (e) {}
-
-      const btnCam = document.getElementById("btnDeviceCamera");
-      const btnMulti = document.getElementById("btnDeviceMultiScanner");
-      const camWrap = document.getElementById("cameraAreaWrapper");
-      const multiWrap = document.getElementById("multiScannerAreaWrapper");
-      const activePill = document.getElementById("activeDevicePill");
-
-      if (deviceMode === "MULTI_SCANNER") {
-        stopCamera();
-        btnMulti.className = "py-2.5 px-3 rounded-xl font-extrabold text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition flex items-center justify-center gap-2";
-        btnCam.className = "py-2.5 px-3 rounded-xl font-extrabold text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-2";
-        camWrap.classList.add("hidden");
-        multiWrap.classList.remove("hidden");
-        if (activePill) {
-          activePill.innerHTML = '<i class="fa-solid fa-barcode"></i> Multi-Scanner Aktif';
-        }
-        const multiInp = document.getElementById("multiScannerInput");
-        if (multiInp) multiInp.focus();
-      } else {
-        btnCam.className = "py-2.5 px-3 rounded-xl font-extrabold text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition flex items-center justify-center gap-2";
-        btnMulti.className = "py-2.5 px-3 rounded-xl font-extrabold text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-2";
-        multiWrap.classList.add("hidden");
-        camWrap.classList.remove("hidden");
-        if (activePill) {
-          activePill.innerHTML = '<i class="fa-solid fa-camera"></i> Kamera Aktif';
-        }
-        if (autoStartCam) {
-          startCamera();
-        }
-      }
-    }
+    let hwLaneToggle = 0;
 
     function isModalOpen(id) {
       const el = document.getElementById(id);
@@ -415,7 +378,15 @@
       if (el) el.textContent = text;
     }
 
-    function flushHardwareScannerBuffer(sourceLabel = "Multi-Scanner") {
+    function updateScannerLaneDisplay(code, timeStr) {
+      hwLaneToggle = (hwLaneToggle % 2) + 1;
+      const laneEl = document.getElementById(`lane${hwLaneToggle}Status`);
+      if (laneEl) {
+        laneEl.textContent = `${code} (${timeStr})`;
+      }
+    }
+
+    function flushHardwareScannerBuffer(sourceLabel = "Scanner USB/Wireless") {
       if (hwFlushTimer) {
         clearTimeout(hwFlushTimer);
         hwFlushTimer = null;
@@ -425,62 +396,68 @@
       hwLastKeyTime = 0;
 
       if (code.length >= 3) {
-        updateHwSourceLabel(`${sourceLabel} • ${code}`);
-        submitScanEntry(code, sourceLabel);
+        const laneNum = (hwLaneToggle % 2) + 1;
+        const fullSource = `${sourceLabel} #${laneNum}`;
+        updateHwSourceLabel(`${fullSource} • ${code}`);
+        submitScanEntry(code, fullSource);
       }
     }
 
     function setupHardwareScannerListener() {
-      const multiInput = document.getElementById("multiScannerInput");
+      const manualInput = document.getElementById("manualCodeInput");
 
-      if (multiInput) {
-        multiInput.addEventListener("keydown", function(e) {
+      if (manualInput) {
+        manualInput.addEventListener("keydown", function(e) {
           if (e.key === "Enter" || e.key === "Tab") {
-            const val = multiInput.value.trim();
+            const val = manualInput.value.trim();
             if (val.length >= 3) {
               e.preventDefault();
-              multiInput.value = "";
-              updateHwSourceLabel(`Multi-Scanner • ${val}`);
-              submitScanEntry(val, "Multi-Scanner");
+              manualInput.value = "";
+              const laneNum = (hwLaneToggle % 2) + 1;
+              const fullSource = `Scanner USB/Wireless #${laneNum}`;
+              updateHwSourceLabel(`${fullSource} • ${val}`);
+              submitScanEntry(val, fullSource);
             }
           }
         });
       }
 
       window.addEventListener("keydown", function(e) {
-        if (deviceMode !== "MULTI_SCANNER") return;
         if (isModalOpen("configModal")) return;
         if (e.ctrlKey || e.altKey || e.metaKey) return;
 
         const activeEl = document.activeElement;
         const activeTag = activeEl ? activeEl.tagName.toLowerCase() : "";
-        const isTypingInMulti = activeEl && activeEl.id === "multiScannerInput";
+        const isTypingInManual = activeEl && activeEl.id === "manualCodeInput";
 
-        if (!isTypingInMulti && (activeTag === "input" || activeTag === "textarea" || activeTag === "select")) {
+        if (!isTypingInManual && (activeTag === "input" || activeTag === "textarea" || activeTag === "select")) {
           return;
         }
 
         const now = Date.now();
-        if (hwScanBuffer.length > 0 && (now - hwLastKeyTime) > 140) {
-          flushHardwareScannerBuffer("Multi-Scanner");
+        // Jika 2 scanner mengirim data berurutan dengan jeda > 95ms, pisahkan otomatis menjadi 2 scan berbeda
+        if (hwScanBuffer.length > 0 && (now - hwLastKeyTime) > 95) {
+          flushHardwareScannerBuffer("Scanner USB/Wireless");
         }
 
         if (e.key === "Enter" || e.key === "Tab") {
-          if (isTypingInMulti) {
-            const val = multiInput.value.trim();
+          if (isTypingInManual) {
+            const val = manualInput.value.trim();
             if (val.length >= 3) {
               e.preventDefault();
-              multiInput.value = "";
+              manualInput.value = "";
               hwScanBuffer = "";
-              updateHwSourceLabel(`Multi-Scanner • ${val}`);
-              submitScanEntry(val, "Multi-Scanner");
+              const laneNum = (hwLaneToggle % 2) + 1;
+              const fullSource = `Scanner USB/Wireless #${laneNum}`;
+              updateHwSourceLabel(`${fullSource} • ${val}`);
+              submitScanEntry(val, fullSource);
             }
             return;
           }
 
           if (hwScanBuffer.trim().length >= 3) {
             e.preventDefault();
-            flushHardwareScannerBuffer("Multi-Scanner");
+            flushHardwareScannerBuffer("Scanner USB/Wireless");
           } else {
             hwScanBuffer = "";
           }
@@ -492,15 +469,49 @@
           hwLastKeyTime = now;
 
           if (hwFlushTimer) clearTimeout(hwFlushTimer);
+          // Auto-flush cepat (90ms) agar 2 scanner yang scan hampir bersamaan tidak saling menumpuk
           hwFlushTimer = setTimeout(function() {
-            if (!isTypingInMulti && hwScanBuffer.trim().length >= 4) {
-              flushHardwareScannerBuffer("Multi-Scanner (Auto)");
-            } else if (!isTypingInMulti) {
+            if (!isTypingInManual && hwScanBuffer.trim().length >= 3) {
+              flushHardwareScannerBuffer("Scanner Wireless (Auto)");
+            } else if (!isTypingInManual) {
               hwScanBuffer = "";
             }
-          }, 110);
+          }, 90);
         }
       });
+    }
+
+    function setScannerDeviceMode(mode, shouldAutoStartCam = true) {
+      scannerDeviceMode = mode === "HARDWARE_ONLY" ? "HARDWARE_ONLY" : "HYBRID";
+      try {
+        localStorage.setItem(DEVICE_MODE_KEY, scannerDeviceMode);
+      } catch (e) {}
+
+      const btnHybrid = document.getElementById("btnDeviceHybrid");
+      const btnHwOnly = document.getElementById("btnDeviceHardwareOnly");
+      const camVisual = document.getElementById("cameraVisualSection");
+      const hwBanner = document.getElementById("hardwareModeBanner");
+      const hwInputWrap = document.getElementById("hwInputWrapper");
+
+      if (scannerDeviceMode === "HARDWARE_ONLY") {
+        stopCamera();
+        btnHwOnly.className = "py-2 px-3 rounded-xl font-extrabold text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition flex items-center justify-center gap-2";
+        btnHybrid.className = "py-2 px-3 rounded-xl font-extrabold text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-2";
+        camVisual.classList.add("hidden");
+        hwBanner.classList.remove("hidden");
+        hwInputWrap.classList.remove("pt-2.5", "border-t", "border-slate-800");
+        const manualInput = document.getElementById("manualCodeInput");
+        if (manualInput) manualInput.focus();
+      } else {
+        btnHybrid.className = "py-2 px-3 rounded-xl font-extrabold text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition flex items-center justify-center gap-2";
+        btnHwOnly.className = "py-2 px-3 rounded-xl font-extrabold text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-2";
+        camVisual.classList.remove("hidden");
+        hwBanner.classList.add("hidden");
+        hwInputWrap.classList.add("pt-2.5", "border-t", "border-slate-800");
+        if (shouldAutoStartCam) {
+          startCamera();
+        }
+      }
     }
 
     function getTodayDateKey() {
@@ -559,47 +570,19 @@
       } catch (e) {}
     }
 
-    window.addEventListener("online", () => {
-      updateNetworkUI();
-      processSyncQueue();
-      fetchLiveAttendanceFeed(false);
-    });
-
-    window.addEventListener("offline", () => {
-      updateNetworkUI();
-    });
-
     document.addEventListener("DOMContentLoaded", async () => {
+      loadDirectoryFromCache();
       const savedUrl = localStorage.getItem(GAS_URL_KEY) || "";
       document.getElementById("gasUrlInput").value = savedUrl;
       updateUrlAlertVisibility();
-      loadOfflineQueue();
-      updateNetworkUI();
-      updateSyncBadge();
-
-      if (syncQueue.length > 0) {
-        const isOfflineNow = !navigator.onLine;
-        syncQueue.forEach(job => {
-          prependHistory(
-            job.waktuScan || job.timeNow,
-            `ID: ${job.code}`,
-            `Absen ${job.modeLabel} • ${isOfflineNow ? "Antrean Offline" : "Mengirim..."} (${job.waktuScan || job.timeNow})`,
-            true,
-            job.logId,
-            job.isLate ? (isOfflineNow ? "TERLAMBAT (OFFLINE)" : "TERLAMBAT") : (isOfflineNow ? "Antrean Offline" : "Menyimpan...")
-          );
-        });
-        processSyncQueue();
-      }
-
       setupHardwareScannerListener();
       evaluateAutoScanMode();
       setInterval(evaluateAutoScanMode, 10000);
       startLiveFeedPolling();
 
-      const savedDeviceMode = localStorage.getItem(DEVICE_MODE_KEY) || "CAMERA";
+      const savedDeviceMode = localStorage.getItem(DEVICE_MODE_KEY) || "HYBRID";
       await populateCameras();
-      setDeviceMode(savedDeviceMode, true);
+      setScannerDeviceMode(savedDeviceMode, true);
     });
 
     function getGasUrl() {
@@ -622,34 +605,48 @@
       localStorage.setItem(GAS_URL_KEY, val);
       updateUrlAlertVisibility();
       toggleConfigModal();
-      processSyncQueue();
       fetchLiveAttendanceFeed(true);
     }
 
     function timeToMinutes(hhmm) {
-      const match = String(hhmm || "00:00").match(/(\d{1,2}):(\d{2})/);
+      const match = String(hhmm || "").match(/(\d{1,2}):(\d{2})/);
       if (!match) return 0;
       return (parseInt(match[1], 10) * 60) + parseInt(match[2], 10);
     }
 
-    function checkLateStatus(mode, waktuScanHHMM, serverStatus = "", serverMessage = "", serverIsLate = false) {
+    function checkLateStatus(mode, waktuHHMM, serverStatus = "", serverMessage = "", serverIsLate = false) {
       if (mode !== "IN") {
-        return { isLate: false, text: "" };
+        return { isLate: false, lateMinutes: 0, text: "" };
       }
 
-      const combined = `${serverStatus} ${serverMessage}`.toLowerCase();
-      const masukMins = timeToMinutes(todayScheduleConfig.jamMasuk || "07:00");
-      const scanMins = timeToMinutes(waktuScanHHMM);
-
-      if (serverIsLate || combined.includes("terlambat") || combined.includes("telat")) {
-        return { isLate: true, text: "Terlambat" };
+      const combinedText = `${serverStatus} ${serverMessage}`.toLowerCase();
+      if (serverIsLate || combinedText.includes("terlambat") || combinedText.includes("telat")) {
+        const masukMins = timeToMinutes(todayScheduleConfig.jamMasuk || "07:00");
+        const scanMins = timeToMinutes(waktuHHMM);
+        const diff = Math.max(0, scanMins - masukMins);
+        return {
+          isLate: true,
+          lateMinutes: diff,
+          text: diff > 0
+            ? `Terlambat ${diff} menit (Jadwal masuk ${todayScheduleConfig.jamMasuk || "07:00"})`
+            : `Terlambat (Jadwal masuk ${todayScheduleConfig.jamMasuk || "07:00"})`
+        };
       }
 
-      if (todayScheduleConfig.statusHari !== "Libur" && scanMins > masukMins) {
-        return { isLate: true, text: "Terlambat" };
+      if (todayScheduleConfig.statusHari !== "Libur") {
+        const masukMins = timeToMinutes(todayScheduleConfig.jamMasuk || "07:00");
+        const scanMins = timeToMinutes(waktuHHMM);
+        if (scanMins > masukMins) {
+          const diff = scanMins - masukMins;
+          return {
+            isLate: true,
+            lateMinutes: diff,
+            text: `Terlambat ${diff} menit (Jadwal masuk ${todayScheduleConfig.jamMasuk || "07:00"})`
+          };
+        }
       }
 
-      return { isLate: false, text: "" };
+      return { isLate: false, lateMinutes: 0, text: "" };
     }
 
     function updateAutoModeBadge() {
@@ -932,7 +929,7 @@
     }
 
     async function startCamera() {
-      if (deviceMode !== "CAMERA") return;
+      if (scannerDeviceMode === "HARDWARE_ONLY") return;
       unlockScannerAudio();
       stopCamera();
       const video = document.getElementById("videoPreview");
@@ -966,7 +963,7 @@
         startScanLoop();
       } catch (err) {
         dot.className = "w-2.5 h-2.5 rounded-full bg-rose-500";
-        statusTxt.textContent = "Kamera Gagal Diakses";
+        statusTxt.textContent = "Kamera Gagal Diakses (Multi-Scanner Tetap Aktif)";
       }
     }
 
@@ -1033,6 +1030,7 @@
       if (!code) return;
 
       const now = Date.now();
+      // Cegah kartu yang SAMA terbaca ganda dalam 1.5 detik, tetapi kartu BERBEDA dari scanner lain langsung diproses instan
       if (code === lastScannedCode && (now - lastScannedTime) < 1500) {
         return;
       }
@@ -1048,41 +1046,49 @@
       const code = inp.value.trim();
       if (!code) return;
       inp.value = "";
-      submitScanEntry(code, "Input Manual");
-    }
-
-    function handleMultiScannerInput(e) {
-      e.preventDefault();
-      const inp = document.getElementById("multiScannerInput");
-      const code = inp.value.trim();
-      if (!code) return;
-      inp.value = "";
-      submitScanEntry(code, "Multi-Scanner");
+      submitScanEntry(code, "Scanner USB/Wireless");
     }
 
     function updateSyncBadge() {
       const badge = document.getElementById("syncStatusBadge");
-      updateNetworkUI();
+      const workerBadge = document.getElementById("parallelWorkerBadge");
+      const totalPending = syncQueue.length + activeSyncWorkers;
+
+      if (workerBadge) {
+        workerBadge.textContent = `Jalur Kirim: ${activeSyncWorkers}/${MAX_PARALLEL_WORKERS} Aktif`;
+      }
+
       if (!badge) return;
-      if (syncQueue.length > 0) {
-        badge.textContent = `Sync ${syncQueue.length} antrean...`;
+      if (totalPending > 0) {
+        badge.textContent = `Sync ${totalPending} antrean...`;
         badge.classList.remove("hidden");
       } else {
         badge.classList.add("hidden");
       }
     }
 
-    function submitScanEntry(code, sourceLabel = "Multi-Scanner") {
+    function submitScanEntry(code, sourceLabel = "Scanner USB/Wireless") {
       const cleanCode = String(code || "").trim();
       if (!cleanCode) return;
 
       const modeLabel = scanMode === "IN" ? "MASUK" : "PULANG";
+      const userDisplay = resolveUserDisplay(cleanCode);
+      const idTampil = String(userDisplay.id || cleanCode).trim();
+
+      const nowObj = new Date();
+      const hh = String(nowObj.getHours()).padStart(2, "0");
+      const mm = String(nowObj.getMinutes()).padStart(2, "0");
+      const waktuScanAktual = `${hh}:${mm}`;
+
+      if (sourceLabel.toLowerCase().includes("scanner")) {
+        updateScannerLaneDisplay(idTampil, waktuScanAktual);
+      }
 
       if (hasAttendedToday(cleanCode, scanMode)) {
         playBeep(false);
-        const alreadyMsg = `Sudah melakukan Absen ${modeLabel} hari ini (maksimal 1x per hari).`;
-        showResult("error", `SUDAH ABSEN ${modeLabel}`, `Kode: ${cleanCode}`, alreadyMsg);
-        showErrorModal(cleanCode, alreadyMsg);
+        const alreadyMsg = `Sudah melakukan Absen ${modeLabel} hari ini.`;
+        showResult("error", `SUDAH ABSEN ${modeLabel}`, idTampil, alreadyMsg);
+        showErrorModal(idTampil, alreadyMsg);
         lastScannedCode = cleanCode;
         lastScannedTime = Date.now();
         return;
@@ -1091,56 +1097,37 @@
       const gasUrl = getGasUrl();
       if (!gasUrl || !gasUrl.startsWith("http")) {
         playBeep(false);
-        showResult("error", "URL BELUM DIATUR", "Gagal Mengirim Scan", "Klik tombol 'URL GAS' di kanan atas dan tempelkan link Web App Anda.");
+        showResult("error", "URL BELUM DIATUR", idTampil, "Klik tombol 'URL GAS' di kanan atas.");
         toggleConfigModal();
         return;
       }
 
-      // Tangkap waktu aktual saat scan dilakukan (bukan saat terkirim)
-      const nowObj = new Date();
-      const hh = String(nowObj.getHours()).padStart(2, "0");
-      const mm = String(nowObj.getMinutes()).padStart(2, "0");
-      const ss = String(nowObj.getSeconds()).padStart(2, "0");
-      const waktuScan = `${hh}:${mm}`;
-      const timeNow = `${hh}:${mm}:${ss}`;
-      const tanggalScan = `${nowObj.getFullYear()}-${String(nowObj.getMonth() + 1).padStart(2, "0")}-${String(nowObj.getDate()).padStart(2, "0")}`;
+      const lateInfo = checkLateStatus(scanMode, waktuScanAktual);
 
-      const lateInfo = checkLateStatus(scanMode, waktuScan);
-
-      markAttendedToday(cleanCode, scanMode, waktuScan);
+      markAttendedToday(cleanCode, scanMode, waktuScanAktual);
       playBeep(true);
 
-      const isOfflineNow = !navigator.onLine;
-      const statusBadgeText = lateInfo.isLate
-        ? `TERLAMBAT • ${modeLabel}`
-        : (isOfflineNow ? `OFFLINE • ${modeLabel}` : `TERCATAT • ${modeLabel}`);
+      const instantBadge = lateInfo.isLate ? "TERLAMBAT" : `TERCATAT • ${modeLabel}`;
       const instantMsg = lateInfo.isLate
-        ? `Absen ${modeLabel} pukul ${waktuScan} • Terlambat`
-        : (isOfflineNow
-            ? `Tersimpan offline pukul ${waktuScan} • Akan dikirim otomatis saat online`
-            : `Absen ${modeLabel} tercatat (${timeNow}) • Mengirim ke Spreadsheet...`);
+        ? `Absen ${modeLabel} pukul ${waktuScanAktual} WIB • ${lateInfo.text}`
+        : `Absen ${modeLabel} pukul ${waktuScanAktual} WIB`;
 
-      showResult(lateInfo.isLate ? "late" : "success", statusBadgeText, `ID: ${cleanCode}`, instantMsg);
-      if (syncQueue.length <= 1) {
-        showSuccessModal(
-          scanMode,
-          `ID: ${cleanCode}`,
-          `Absen ${modeLabel} Berhasil (${waktuScan})`,
-          lateInfo
-        );
-      }
+      showResult(lateInfo.isLate ? "late" : "success", instantBadge, idTampil, instantMsg);
+      showSuccessModal(
+        scanMode,
+        idTampil,
+        `Tercatat ${modeLabel} pukul ${waktuScanAktual} WIB`,
+        lateInfo
+      );
 
       const logId = Date.now() + "_" + Math.random().toString(36).slice(2, 6);
-      const historyDetail = lateInfo.isLate
-        ? `Absen ${modeLabel} • Terlambat • ${sourceLabel}`
-        : `Absen ${modeLabel} • ${sourceLabel} • ${isOfflineNow ? "Antrean Offline" : "Mengirim..."}`;
       prependHistory(
-        waktuScan,
-        `ID: ${cleanCode}`,
-        historyDetail,
+        waktuScanAktual,
+        userDisplay.displayTitle,
+        lateInfo.isLate ? `Absen ${modeLabel} • ${lateInfo.text} • ${sourceLabel}` : `Absen ${modeLabel} • ${sourceLabel}`,
         true,
         logId,
-        lateInfo.isLate ? "TERLAMBAT" : (isOfflineNow ? "Offline" : "Menyimpan...")
+        lateInfo.isLate ? "TERLAMBAT" : "Menyimpan..."
       );
 
       syncQueue.push({
@@ -1149,14 +1136,9 @@
         mode: scanMode,
         modeLabel,
         sourceLabel,
-        waktuScan,
-        tanggalScan,
-        timeNow,
-        isLate: lateInfo.isLate,
-        lateText: lateInfo.text,
+        waktuScan: waktuScanAktual,
         gasUrl
       });
-      persistOfflineQueue();
       updateSyncBadge();
       processSyncQueue();
 
@@ -1164,129 +1146,97 @@
       lastScannedTime = Date.now();
     }
 
-    async function processSyncQueue() {
-      if (isSyncWorkerRunning || syncQueue.length === 0) return;
-
-      const gasUrl = getGasUrl();
-      if (!gasUrl || !gasUrl.startsWith("http")) return;
-
-      if (!navigator.onLine) {
-        updateNetworkUI();
-        scheduleOfflineRetry();
-        return;
-      }
-
-      isSyncWorkerRunning = true;
-
-      while (syncQueue.length > 0) {
-        const job = syncQueue[0];
+    function processSyncQueue() {
+      while (activeSyncWorkers < MAX_PARALLEL_WORKERS && syncQueue.length > 0) {
+        const job = syncQueue.shift();
+        activeSyncWorkers++;
         updateSyncBadge();
 
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 8000);
+        fetch(job.gasUrl, {
+          method: "POST",
+          redirect: "follow",
+          cache: "no-store",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            idUser: job.code,
+            mode: job.mode,
+            metode: job.sourceLabel || "Scanner USB/Wireless",
+            waktuOverride: job.waktuScan
+          })
+        })
+          .then(response => response.json())
+          .then(res => {
+            if (res.success) {
+              const srvData = res.data || {};
+              const idServer = String(srvData.idUser || job.code || "").trim();
+              const namaLengkap = srvData.nama
+                ? `${srvData.nama}${srvData.kelasJabatan ? ` (${srvData.kelasJabatan})` : ""}`
+                : job.code;
 
-        try {
-          const response = await fetch(job.gasUrl || gasUrl, {
-            method: "POST",
-            redirect: "follow",
-            cache: "no-store",
-            signal: controller.signal,
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify({
-              idUser: job.code,
-              mode: job.mode,
-              metode: job.sourceLabel || "Multi-Scanner",
-              waktuOverride: job.waktuScan,
-              waktuScan: job.waktuScan,
-              tanggalScan: job.tanggalScan
-            })
-          });
-          clearTimeout(timeoutId);
+              const lateInfo = checkLateStatus(
+                job.mode,
+                srvData.jamMasuk || srvData.waktu || job.waktuScan,
+                srvData.status || "",
+                res.message || "",
+                Boolean(srvData.isLate)
+              );
 
-          const res = await response.json();
-          updateNetworkUI();
+              const baseMsg = res.message || `Absen ${job.modeLabel} tersimpan (${job.waktuScan})`;
+              const fullMsg = lateInfo.isLate && !baseMsg.toLowerCase().includes("terlambat")
+                ? `${baseMsg} • ${lateInfo.text}`
+                : baseMsg;
 
-          // Keluarkan dari antrean lebih dulu agar tidak terhitung sebagai antrean ganda
-          syncQueue.shift();
-          persistOfflineQueue();
-          updateSyncBadge();
+              updateHistoryItem(
+                job.logId,
+                namaLengkap,
+                fullMsg,
+                true,
+                lateInfo.isLate ? "TERLAMBAT" : (job.mode === "OUT" ? "PULANG" : "MASUK")
+              );
 
-          if (res.success) {
-            const nama = res.data ? `${res.data.nama} (${res.data.kelasJabatan})` : job.code;
-            const serverLate = checkLateStatus(
-              job.mode,
-              job.waktuScan,
-              res.data ? res.data.status : "",
-              res.message || "",
-              Boolean(res.data && res.data.isLate)
-            );
-            const isLateFinal = job.isLate || serverLate.isLate;
-
-            const baseMsg = res.message || `Absen ${job.modeLabel} tersimpan (${job.waktuScan})`;
-            const fullMsg = isLateFinal && !baseMsg.toLowerCase().includes("terlambat")
-              ? `${baseMsg} • Terlambat`
-              : baseMsg;
-
-            updateHistoryItem(
-              job.logId,
-              nama,
-              fullMsg,
-              true,
-              isLateFinal ? "TERLAMBAT" : (job.mode === "OUT" ? "PULANG" : "MASUK")
-            );
-
-            const currentTitle = document.getElementById("resultTitle").textContent;
-            if (currentTitle === `ID: ${job.code}`) {
               showResult(
-                isLateFinal ? "late" : "success",
-                isLateFinal ? `TERLAMBAT • ${job.modeLabel}` : `TERSIMPAN • ${job.modeLabel}`,
-                nama,
+                lateInfo.isLate ? "late" : "success",
+                lateInfo.isLate ? "TERLAMBAT" : `TERSIMPAN • ${job.modeLabel}`,
+                idServer,
                 fullMsg
               );
+
+              if (lateInfo.isLate && job.mode === "IN") {
+                showSuccessModal(
+                  job.mode,
+                  idServer,
+                  `Tercatat ${job.modeLabel} pukul ${srvData.jamMasuk || job.waktuScan} WIB`,
+                  lateInfo
+                );
+              }
+            } else {
+              const lowerMsg = String(res.message || "").toLowerCase();
+              if (!lowerMsg.includes("sudah") && !lowerMsg.includes("telah")) {
+                unmarkAttendedToday(job.code, job.mode);
+              }
+              playBeep(false);
+              const errMsg = res.message || "Kartu tidak terdaftar di database.";
+              updateHistoryItem(job.logId, `Gagal: ${job.code}`, errMsg, false, "Gagal");
+              showResult("error", "DITOLAK SERVER", job.code, errMsg);
+              showErrorModal(job.code, errMsg);
             }
-          } else {
-            const lowerMsg = String(res.message || "").toLowerCase();
-            if (!lowerMsg.includes("sudah") && !lowerMsg.includes("telah")) {
-              unmarkAttendedToday(job.code, job.mode);
+          })
+          .catch(() => {
+            syncQueue.unshift(job);
+          })
+          .finally(() => {
+            activeSyncWorkers--;
+            updateSyncBadge();
+            if (syncQueue.length > 0) {
+              setTimeout(processSyncQueue, 120);
+            } else if (activeSyncWorkers === 0) {
+              fetchLiveAttendanceFeed(false);
             }
-            playBeep(false);
-            updateHistoryItem(job.logId, `Gagal: ${job.code}`, res.message || "Kartu tidak terdaftar", false, "Gagal");
-            showResult("error", "DITOLAK SERVER", `Kode: ${job.code}`, res.message || "Kartu tidak terdaftar di database.");
-          }
-        } catch (err) {
-          clearTimeout(timeoutId);
-          updateNetworkUI();
-          const isOfflineNow = !navigator.onLine;
-          updateHistoryItem(
-            job.logId,
-            `ID: ${job.code}`,
-            isOfflineNow
-              ? `Menunggu koneksi • Jam absen ${job.waktuScan} tersimpan`
-              : `Mengirim ulang • Jam absen ${job.waktuScan} tersimpan`,
-            true,
-            job.isLate ? (isOfflineNow ? "TERLAMBAT (OFFLINE)" : "TERLAMBAT") : (isOfflineNow ? "Antrean Offline" : "Menyimpan..."),
-            true
-          );
-          isSyncWorkerRunning = false;
-          scheduleOfflineRetry();
-          return;
-        }
+          });
       }
-
-      isSyncWorkerRunning = false;
-      fetchLiveAttendanceFeed(false);
     }
 
-    function scheduleOfflineRetry() {
-      if (offlineRetryTimer) clearTimeout(offlineRetryTimer);
-      offlineRetryTimer = setTimeout(() => {
-        if (syncQueue.length > 0) {
-          processSyncQueue();
-        }
-      }, 4000);
-    }
-
-    function showSuccessModal(mode, namaUser, detailText, lateInfo = { isLate: false, text: "" }) {
+    function showSuccessModal(mode, idUserText, detailText, lateInfo = { isLate: false, text: "" }) {
       const overlay = document.getElementById("notifOverlay");
       const card = document.getElementById("notifCard");
       const circle = document.getElementById("notifIconCircle");
@@ -1297,12 +1247,12 @@
       const lateNoteEl = document.getElementById("notifLateNote");
 
       const isLate = Boolean(lateInfo && lateInfo.isLate) || String(detailText).toLowerCase().includes("terlambat");
-      nameEl.textContent = namaUser;
+      nameEl.textContent = String(idUserText || "").trim();
       detailEl.textContent = detailText;
 
       if (lateNoteEl) {
         if (isLate && mode === "IN") {
-          lateNoteEl.textContent = "Terlambat";
+          lateNoteEl.textContent = `⚠ ${lateInfo.text || "Status: Terlambat"}`;
           lateNoteEl.classList.remove("hidden");
         } else {
           lateNoteEl.textContent = "";
@@ -1321,7 +1271,7 @@
         circle.className = "w-20 h-20 mx-auto rounded-full bg-amber-500 text-slate-950 flex items-center justify-center text-4xl shadow-lg shadow-amber-500/30";
         icon.className = "fa-solid fa-clock";
         badge.className = "inline-block px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-300";
-        badge.textContent = "ABSEN MASUK BERHASIL (TERLAMBAT)";
+        badge.textContent = "ABSEN MASUK • TERLAMBAT";
       } else {
         card.className = "bg-slate-900 border-2 border-emerald-500 rounded-3xl max-w-sm w-full p-7 text-center shadow-2xl space-y-4 transform transition-all scale-100";
         circle.className = "w-20 h-20 mx-auto rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-4xl shadow-lg shadow-emerald-500/30";
@@ -1336,7 +1286,7 @@
       if (notifTimeout) clearTimeout(notifTimeout);
       notifTimeout = setTimeout(() => {
         hideNotifOverlay();
-      }, isLate ? 1150 : 900);
+      }, isLate ? 1100 : 750);
     }
 
     function showErrorModal(code, errorMsg) {
@@ -1356,7 +1306,7 @@
       icon.className = "fa-solid fa-xmark";
       badge.className = "inline-block px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-rose-500/20 text-rose-300";
       badge.textContent = "ABSENSI GAGAL";
-      document.getElementById("notifName").textContent = `Kode: ${code}`;
+      document.getElementById("notifName").textContent = String(code || "").trim();
       document.getElementById("notifDetail").textContent = errorMsg;
 
       overlay.classList.remove("hidden");
@@ -1365,7 +1315,7 @@
       if (notifTimeout) clearTimeout(notifTimeout);
       notifTimeout = setTimeout(() => {
         hideNotifOverlay();
-      }, 1400);
+      }, 1300);
     }
 
     function hideNotifOverlay() {
@@ -1410,12 +1360,40 @@
       }
     }
 
-    // ==================== REAL-TIME LIVE FEED POLLING (ANTI-MACET) ====================
+    function toggleLivePolling() {
+      isLivePollingEnabled = !isLivePollingEnabled;
+      const btn = document.getElementById("btnToggleAutoRefresh");
+      const dot = document.getElementById("liveDot");
+      const updEl = document.getElementById("liveLastUpdate");
+
+      if (isLivePollingEnabled) {
+        if (btn) {
+          btn.textContent = "AUTO: ON";
+          btn.className = "px-2 py-0.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-[10px] font-extrabold";
+        }
+        if (dot) dot.className = "w-2 h-2 rounded-full bg-emerald-400 animate-pulse";
+        fetchLiveAttendanceFeed(false);
+        startLiveFeedPolling();
+      } else {
+        if (livePollTimer) clearTimeout(livePollTimer);
+        if (btn) {
+          btn.textContent = "AUTO: PAUSE";
+          btn.className = "px-2 py-0.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-[10px] font-extrabold";
+        }
+        if (dot) dot.className = "w-2 h-2 rounded-full bg-amber-400";
+        if (updEl) updEl.textContent = "Dijeda";
+      }
+    }
+
     function startLiveFeedPolling() {
       if (livePollTimer) clearTimeout(livePollTimer);
+      if (!isLivePollingEnabled) return;
 
       const runLoop = async () => {
-        await fetchLiveAttendanceFeed(false);
+        if (!isLivePollingEnabled) return;
+        if (!document.hidden && syncQueue.length === 0 && activeSyncWorkers === 0) {
+          await fetchLiveAttendanceFeed(false);
+        }
         livePollTimer = setTimeout(runLoop, LIVE_POLL_INTERVAL_MS);
       };
 
@@ -1423,34 +1401,27 @@
     }
 
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) {
-        if (syncQueue.length > 0) processSyncQueue();
+      if (!document.hidden && isLivePollingEnabled) {
         fetchLiveAttendanceFeed(false);
       }
     });
 
     window.addEventListener("focus", () => {
-      if (syncQueue.length > 0) processSyncQueue();
-      fetchLiveAttendanceFeed(false);
+      if (isLivePollingEnabled) {
+        fetchLiveAttendanceFeed(false);
+      }
     });
 
     async function fetchLiveAttendanceFeed(isManual = false) {
       const gasUrl = getGasUrl();
       if (!gasUrl || !gasUrl.startsWith("http")) return;
-
-      if (isFetchingLiveFeed && !isManual && (Date.now() - fetchStartedAt) < 5000) {
-        return;
-      }
+      if (isFetchingLiveFeed && !isManual) return;
 
       isFetchingLiveFeed = true;
-      fetchStartedAt = Date.now();
       const icon = document.getElementById("liveRefreshIcon");
       const updEl = document.getElementById("liveLastUpdate");
       const dot = document.getElementById("liveDot");
       if (icon && isManual) icon.classList.add("fa-spin");
-
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4500);
 
       try {
         const separator = gasUrl.includes("?") ? "&" : "?";
@@ -1458,8 +1429,7 @@
         const response = await fetch(url, {
           method: "GET",
           redirect: "follow",
-          cache: "no-store",
-          signal: controller.signal
+          cache: "no-store"
         });
 
         const rawText = await response.text();
@@ -1467,13 +1437,15 @@
         try {
           res = JSON.parse(rawText);
         } catch (parseErr) {
-          if (updEl) updEl.textContent = "Cek Deployment GAS";
-          if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-rose-500";
+          if (updEl) updEl.textContent = "Perlu Deploy Ulang GAS";
+          if (dot) dot.className = "w-2 h-2 rounded-full bg-rose-500";
           return;
         }
 
         if (res && res.success && Array.isArray(res.data)) {
-          updateNetworkUI();
+          if (Array.isArray(res.directory)) {
+            saveDirectoryToCache(res.directory);
+          }
           if (res.schedule) {
             todayScheduleConfig = Object.assign(todayScheduleConfig, res.schedule);
             evaluateAutoScanMode();
@@ -1481,24 +1453,22 @@
           mergeSpreadsheetLiveFeed(res.data);
           const nowStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
           if (updEl) updEl.textContent = `Live • ${nowStr}`;
-          if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping";
+          if (dot && isLivePollingEnabled) dot.className = "w-2 h-2 rounded-full bg-emerald-400 animate-pulse";
         } else {
-          if (updEl) updEl.textContent = "Menunggu data...";
-          if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400";
+          if (updEl) updEl.textContent = "Gagal memuat feed";
+          if (dot) dot.className = "w-2 h-2 rounded-full bg-amber-400";
         }
       } catch (e) {
-        updateNetworkUI();
-        if (updEl) updEl.textContent = navigator.onLine ? "Mencoba ulang..." : "Offline • Menunggu koneksi";
-        if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400";
+        if (updEl) updEl.textContent = "Gangguan koneksi";
+        if (dot) dot.className = "w-2 h-2 rounded-full bg-amber-400";
       } finally {
-        clearTimeout(timeoutId);
         isFetchingLiveFeed = false;
         if (icon) icon.classList.remove("fa-spin");
       }
     }
 
     function syncLocalLockWithSpreadsheet(serverRows) {
-      if (syncQueue.length > 0) return;
+      if (syncQueue.length > 0 || activeSyncWorkers > 0) return;
 
       const freshRecords = {};
       serverRows.forEach(row => {
@@ -1526,38 +1496,50 @@
       syncLocalLockWithSpreadsheet(serverRows);
 
       const serverKeys = new Set();
-      const serverCodeModes = new Set();
       const updatedServerLogs = [];
       const isInitialLoad = knownRowKeys.size === 0;
 
       serverRows.forEach(row => {
         const idUser = String(row.idUser || row.nisNip || row.kode || "").trim();
-        const normCode = idUser.toUpperCase();
         const nama = String(row.nama || idUser || "Tanpa Nama").trim();
         const kelasJabatan = String(row.kelasJabatan || row.kelas || "").trim();
         const jamMasuk = String(row.jamMasuk || "").trim();
         const jamPulang = String(row.jamPulang || "").trim();
         const status = String(row.status || "Hadir").trim();
         const metode = String(row.metode || "").trim();
+        const keterangan = String(row.keterangan || "").trim();
+        const titleDisplay = kelasJabatan ? `${nama} (${kelasJabatan})` : nama;
 
-        if (jamMasuk && jamMasuk !== "-") {
-          const lateInfo = checkLateStatus("IN", jamMasuk, status, "", Boolean(row.isLate));
-          const keyIn = `${idUser}_IN_${jamMasuk}_${lateInfo.isLate ? "LATE" : "OK"}`;
+        if ((jamMasuk && jamMasuk !== "-") || ["Izin", "Sakit", "Dinas Luar"].includes(status)) {
+          const waktuIn = (jamMasuk && jamMasuk !== "-") ? jamMasuk : status;
+          const lateInfo = checkLateStatus("IN", waktuIn, status, keterangan, Boolean(row.isLate));
+          const isExcused = ["Izin", "Sakit", "Dinas Luar"].includes(status);
+
+          const keyIn = `${idUser}_IN_${waktuIn}_${status}_${lateInfo.isLate ? "LATE" : "OK"}`;
           serverKeys.add(keyIn);
-          serverCodeModes.add(`${normCode}_IN`);
           const isBrandNew = !knownRowKeys.has(keyIn);
           if (isBrandNew) knownRowKeys.add(keyIn);
+
+          const detailPartsIn = [
+            lateInfo.isLate ? `Masuk • ${lateInfo.text}` : `Masuk • ${status}`
+          ];
+          if (metode && metode !== "-") detailPartsIn.push(metode);
+          if (keterangan && keterangan !== "-" && (!jamPulang || jamPulang === "-") && !keterangan.toLowerCase().includes("terlambat")) {
+            detailPartsIn.push(keterangan);
+          }
 
           updatedServerLogs.push({
             id: keyIn,
             rawCode: idUser,
             mode: "IN",
-            sortTime: jamMasuk,
-            time: jamMasuk,
-            title: kelasJabatan ? `${nama} (${kelasJabatan})` : nama,
-            detail: `${lateInfo.isLate ? "Masuk • Terlambat" : `Masuk • ${status}`}${metode ? ' • ' + metode : ''}`,
+            sortTime: (jamMasuk && jamMasuk !== "-") ? jamMasuk : "00:00",
+            time: waktuIn,
+            title: titleDisplay,
+            detail: detailPartsIn.join(" • "),
             ok: true,
-            statusLabel: lateInfo.isLate ? "TERLAMBAT" : "MASUK",
+            statusLabel: isExcused
+              ? status.toUpperCase()
+              : (lateInfo.isLate ? "TERLAMBAT" : "MASUK"),
             isNew: isBrandNew && !isInitialLoad
           });
         }
@@ -1565,9 +1547,13 @@
         if (jamPulang && jamPulang !== "-") {
           const keyOut = `${idUser}_OUT_${jamPulang}`;
           serverKeys.add(keyOut);
-          serverCodeModes.add(`${normCode}_OUT`);
           const isBrandNew = !knownRowKeys.has(keyOut);
           if (isBrandNew) knownRowKeys.add(keyOut);
+
+          const isDarurat = metode.toLowerCase().includes("darurat") || metode.toLowerCase().includes("massal");
+          const detailPartsOut = [isDarurat ? "Pulang Serentak" : "Pulang • Tercatat"];
+          if (metode && metode !== "-") detailPartsOut.push(metode);
+          if (keterangan && keterangan !== "-") detailPartsOut.push(keterangan);
 
           updatedServerLogs.push({
             id: keyOut,
@@ -1575,10 +1561,10 @@
             mode: "OUT",
             sortTime: jamPulang,
             time: jamPulang,
-            title: kelasJabatan ? `${nama} (${kelasJabatan})` : nama,
-            detail: `Pulang • Tercatat${metode ? ' • ' + metode : ''}`,
+            title: titleDisplay,
+            detail: detailPartsOut.join(" • "),
             ok: true,
-            statusLabel: "PULANG",
+            statusLabel: isDarurat ? "PULANG MASSAL" : "PULANG",
             isNew: isBrandNew && !isInitialLoad
           });
         }
@@ -1586,13 +1572,7 @@
 
       updatedServerLogs.sort((a, b) => String(b.sortTime).localeCompare(String(a.sortTime)));
 
-      // Hanya pertahankan item sementara jika belum tercatat di server dan masih ada di antrean
-      const pendingOptimistic = sessionLogs.filter(item => {
-        if (!item.isOptimistic || syncQueue.length === 0) return false;
-        const codeModeKey = `${String(item.rawCode || "").trim().toUpperCase()}_${item.mode}`;
-        return !serverCodeModes.has(codeModeKey);
-      });
-
+      const pendingOptimistic = sessionLogs.filter(item => item.isOptimistic && (syncQueue.length > 0 || activeSyncWorkers > 0));
       sessionLogs = [...pendingOptimistic, ...updatedServerLogs].slice(0, 60);
 
       knownRowKeys.forEach(k => {
@@ -1612,8 +1592,8 @@
       }
 
       container.innerHTML = sessionLogs.map(item => {
-        const isLate = String(item.statusLabel || "").startsWith("TERLAMBAT");
-        const isOut = item.mode === "OUT" || item.statusLabel === "PULANG";
+        const isLate = item.statusLabel === "TERLAMBAT";
+        const isOut = item.mode === "OUT" || item.statusLabel === "PULANG" || item.statusLabel === "PULANG MASSAL";
         const badgeColor = !item.ok
           ? "text-rose-400"
           : isLate
@@ -1622,8 +1602,10 @@
               ? "text-blue-400"
               : "text-emerald-400";
 
+        const rowHighlight = isLate ? "bg-amber-500/[0.04]" : "";
+
         return `
-          <div class="px-4 py-2.5 flex items-center justify-between gap-2 ${item.isNew ? 'new-live-row' : ''}">
+          <div class="px-4 py-2.5 flex items-center justify-between gap-2 ${rowHighlight} ${item.isNew ? 'new-live-row' : ''}">
             <div class="min-w-0">
               <p class="font-bold text-slate-200 truncate">${item.title}</p>
               <p class="text-[11px] ${isLate ? 'text-amber-200/85' : 'text-slate-400'} truncate">${item.detail}</p>
@@ -1646,7 +1628,6 @@
         rawCode: codeMatch,
         mode: scanMode,
         isOptimistic: true,
-        sortTime: time,
         time,
         title,
         detail,
@@ -1654,22 +1635,21 @@
         statusLabel: initialStatusLabel,
         isNew: true
       });
-      if (sessionLogs.length > 60) sessionLogs.pop();
+      if (sessionLogs.length > 50) sessionLogs.pop();
       renderHistoryList();
     }
 
-    function updateHistoryItem(logId, newTitle, newDetail, ok, customStatusLabel = "", keepOptimistic = false) {
+    function updateHistoryItem(logId, newTitle, newDetail, ok, customStatusLabel = "") {
       const target = sessionLogs.find(item => item.id === logId);
       if (target) {
         target.title = newTitle;
         target.detail = newDetail;
         target.ok = ok;
-        target.isOptimistic = keepOptimistic;
         target.statusLabel = customStatusLabel || (ok ? (target.mode === "OUT" ? "PULANG" : "MASUK") : "Gagal");
         renderHistoryList();
       }
-      if (ok && navigator.onLine && !keepOptimistic) {
-        fetchLiveAttendanceFeed(false);
+      if (ok) {
+        setTimeout(() => fetchLiveAttendanceFeed(false), 600);
       }
     }
   </script>
