@@ -269,19 +269,42 @@
     </div>
   </div>
 
-  <!-- Modal Pengaturan URL GAS -->
+  <!-- Modal Pengaturan URL GAS & Uji 2 Scanner -->
   <div id="configModal" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
       <div class="flex justify-between items-center pb-2 border-b border-slate-800">
-        <h3 class="font-extrabold text-sm text-white"><i class="fa-solid fa-gear text-emerald-400 mr-1.5"></i> Pengaturan Koneksi Spreadsheet</h3>
+        <h3 class="font-extrabold text-sm text-white"><i class="fa-solid fa-gear text-emerald-400 mr-1.5"></i> Pengaturan Koneksi &amp; Uji Scanner</h3>
         <button type="button" onclick="toggleConfigModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
       </div>
       <div class="space-y-2 text-xs text-slate-300">
         <label class="block font-bold text-slate-200">URL Web App Google Apps Script (<code>/exec</code>)</label>
         <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/AKfycb.../exec" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
       </div>
-      <div class="flex justify-end gap-2 pt-2">
-        <button type="button" onclick="toggleConfigModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Batal</button>
+
+      <!-- Panel Uji Coba 2 Scanner Langsung di UI -->
+      <div class="pt-3 border-t border-slate-800 space-y-2.5 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-emerald-300"><i class="fa-solid fa-barcode mr-1"></i> Simulasi 2 Scanner Bersamaan</span>
+          <span class="text-[10px] text-slate-400">Jeda 300 ms</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10px] text-slate-400 mb-1">Kode Scanner 1</label>
+            <input type="text" id="testCode1Input" value="242507001" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-[10px] text-slate-400 mb-1">Kode Scanner 2</label>
+            <input type="text" id="testCode2Input" value="242507002" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+        </div>
+        <button type="button" onclick="runTwoScannerTest()" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs transition flex items-center justify-center gap-1.5">
+          <i class="fa-solid fa-bolt"></i> Uji 2 Scanner
+        </button>
+        <p id="twoScannerTestStatus" class="text-[11px] text-slate-400 min-h-[16px]"></p>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+        <button type="button" onclick="toggleConfigModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Tutup</button>
         <button type="button" onclick="saveGasUrl()" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">Simpan URL</button>
       </div>
     </div>
@@ -289,11 +312,13 @@
 
   <script>
     const GAS_URL_KEY = "smp_pembangunan_gas_webapp_url";
+    const TEST_CODE_1_KEY = "smp_pembangunan_test_code_1";
+    const TEST_CODE_2_KEY = "smp_pembangunan_test_code_2";
     const DAILY_LOCK_PREFIX = "smp_pembangunan_absen_harian_";
     const OFFLINE_QUEUE_KEY = "smp_pembangunan_offline_sync_queue_v1";
     const LIVE_POLL_INTERVAL_MS = 1500;
     let scanMode = "IN";
-    let deviceMode = "MULTI_SCANNER"; // Default langsung ke Mode Multi-Scanner saat pertama dibuka/refresh
+    let deviceMode = "MULTI_SCANNER";
     let camerasPopulated = false;
     let isAutoScheduleMode = true;
     let todayScheduleConfig = {
@@ -322,7 +347,6 @@
     let isFetchingLiveFeed = false;
     let fetchStartedAt = 0;
 
-    // Buffer khusus input multi-scanner USB / Wireless (1–5 alat)
     let hwScanBuffer = "";
     let hwLastKeyTime = 0;
     let hwFlushTimer = null;
@@ -576,12 +600,17 @@
     document.addEventListener("DOMContentLoaded", () => {
       const savedUrl = localStorage.getItem(GAS_URL_KEY) || "";
       document.getElementById("gasUrlInput").value = savedUrl;
+
+      const savedTest1 = localStorage.getItem(TEST_CODE_1_KEY);
+      const savedTest2 = localStorage.getItem(TEST_CODE_2_KEY);
+      if (savedTest1) document.getElementById("testCode1Input").value = savedTest1;
+      if (savedTest2) document.getElementById("testCode2Input").value = savedTest2;
+
       updateUrlAlertVisibility();
       loadOfflineQueue();
       updateNetworkUI();
       updateSyncBadge();
 
-      // Langsung aktifkan Mode Multi-Scanner saat pertama dibuka / refresh
       setDeviceMode("MULTI_SCANNER", false);
 
       if (syncQueue.length > 0) {
@@ -618,6 +647,8 @@
       const modal = document.getElementById("configModal");
       modal.classList.toggle("hidden");
       modal.classList.toggle("flex");
+      const statusEl = document.getElementById("twoScannerTestStatus");
+      if (statusEl) statusEl.textContent = "";
     }
 
     function saveGasUrl() {
@@ -627,6 +658,40 @@
       toggleConfigModal();
       processSyncQueue();
       fetchLiveAttendanceFeed(true);
+    }
+
+    function runTwoScannerTest() {
+      const c1Input = document.getElementById("testCode1Input");
+      const c2Input = document.getElementById("testCode2Input");
+      const statusEl = document.getElementById("twoScannerTestStatus");
+
+      const code1 = (c1Input ? c1Input.value : "").trim();
+      const code2 = (c2Input ? c2Input.value : "").trim();
+
+      if (!code1 || !code2) {
+        if (statusEl) statusEl.textContent = "Isi kedua kode uji terlebih dahulu.";
+        return;
+      }
+
+      try {
+        localStorage.setItem(TEST_CODE_1_KEY, code1);
+        localStorage.setItem(TEST_CODE_2_KEY, code2);
+      } catch (e) {}
+
+      unlockScannerAudio();
+      toggleConfigModal();
+
+      if (statusEl) {
+        statusEl.textContent = `Mengirim ${code1} lalu ${code2} (jeda 300 ms)...`;
+      }
+
+      updateHwSourceLabel(`Uji Scanner 1 • ${code1}`);
+      submitScanEntry(code1, "Uji Scanner 1");
+
+      setTimeout(() => {
+        updateHwSourceLabel(`Uji Scanner 2 • ${code2}`);
+        submitScanEntry(code2, "Uji Scanner 2");
+      }, 300);
     }
 
     function timeToMinutes(hhmm) {
@@ -738,7 +803,6 @@
       }
     }
 
-    // ==================== AUDIO ENGINE: HARPA & MARIMBA LEMBUT (Cmaj9) ====================
     const CHIME_SUCCESS_NOTES = [
       { freq: 329.63, start: 0.000, duration: 0.55, decay: 6.5, gain: 0.85 },
       { freq: 392.00, start: 0.075, duration: 0.55, decay: 6.2, gain: 0.85 },
@@ -946,7 +1010,6 @@
       const resBadge = document.getElementById("camResBadge");
       const selectedDeviceId = document.getElementById("cameraSelect").value;
 
-      // Resolusi Full HD (1920x1080) dengan fallback HD (1280x720) & Auto-Focus kontinu
       const highResConstraints = {
         video: {
           deviceId: selectedDeviceId ? { exact: selectedDeviceId } : undefined,
@@ -975,7 +1038,6 @@
           videoStream = await navigator.mediaDevices.getUserMedia(fallbackConstraints);
         }
 
-        // Aktifkan continuous auto-focus jika didukung sensor kamera
         const videoTrack = videoStream.getVideoTracks()[0];
         if (videoTrack && typeof videoTrack.getCapabilities === "function") {
           try {
@@ -1057,7 +1119,6 @@
             const sx = (vw - cropSize) / 2;
             const sy = (vh - cropSize) / 2;
 
-            // Sampling 480x480 piksel tanpa smoothing agar QR kecil tetap tajam
             canvas.width = 480;
             canvas.height = 480;
             ctx.imageSmoothingEnabled = false;
@@ -1457,7 +1518,6 @@
       }
     }
 
-    // ==================== REAL-TIME LIVE FEED POLLING (ANTI-MACET) ====================
     function startLiveFeedPolling() {
       if (livePollTimer) clearTimeout(livePollTimer);
 
