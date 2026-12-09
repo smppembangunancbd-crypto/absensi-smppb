@@ -1514,34 +1514,43 @@
       if (isFetchingLiveFeed && !isManual && (Date.now() - fetchStartedAt) < 5000) {
         return;
       }
-
+    
       isFetchingLiveFeed = true;
       fetchStartedAt = Date.now();
       const icon = document.getElementById("liveRefreshIcon");
       const updEl = document.getElementById("liveLastUpdate");
       const dot = document.getElementById("liveDot");
       if (icon && isManual) icon.classList.add("fa-spin");
-
+    
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4500);
-
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+    
       try {
         const nowObj = new Date();
         const todayStr = `${nowObj.getFullYear()}-${String(nowObj.getMonth() + 1).padStart(2, "0")}-${String(nowObj.getDate()).padStart(2, "0")}`;
         const baseUrl = SUPABASE_URL.replace(/\/+$/, "");
-        const url = `${baseUrl}/rest/v1/absensi?tanggal=eq.${encodeURIComponent(todayStr)}&select=*`;
-
-        const response = await fetch(url, {
+    
+        // Tambahkan _ts agar tidak terkena cache dan urutkan dari Supabase
+        const params = new URLSearchParams({
+          tanggal: `eq.${todayStr}`,
+          select: "*",
+          order: "jam_masuk.desc.nullslast,jam_pulang.desc.nullslast",
+          _ts: String(Date.now())
+        });
+    
+        const response = await fetch(`${baseUrl}/rest/v1/absensi?${params.toString()}`, {
           method: "GET",
           headers: {
             "apikey": SUPABASE_ANON_KEY,
             "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
-            "Accept": "application/json"
+            "Accept": "application/json",
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache"
           },
           cache: "no-store",
           signal: controller.signal
         });
-
+    
         if (!response.ok) {
           const errBody = await response.text();
           console.error("Live Feed Supabase Error:", response.status, errBody);
@@ -1549,16 +1558,16 @@
           if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-rose-500";
           return;
         }
-
+    
         const rows = await response.json();
         if (Array.isArray(rows)) {
           updateNetworkUI();
-
+    
           const mappedRows = rows.map(r => {
             const idUser = String(r.id_user || "").trim();
             const master = lookupMasterUser(idUser);
             return {
-              idUser: idUser,
+              idUser,
               nama: String(r.nama || "").trim() || (master ? master.nama : idUser),
               peran: String(r.peran || "").trim() || (master ? master.peran : "Siswa"),
               kelasJabatan: String(r.kelas_jabatan || "").trim() || (master ? master.kelasJabatan : ""),
@@ -1568,9 +1577,9 @@
               metode: String(r.metode || "").trim()
             };
           });
-
+    
           mergeSpreadsheetLiveFeed(mappedRows);
-
+    
           const nowStr = new Date().toLocaleTimeString("id-ID", {
             hour: "2-digit",
             minute: "2-digit",
@@ -1590,7 +1599,6 @@
         if (icon) icon.classList.remove("fa-spin");
       }
     }
-
     function syncLocalLockWithSpreadsheet(serverRows) {
       if (syncQueue.length > 0) return;
 
