@@ -139,7 +139,7 @@
                   <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
                   <p class="font-extrabold text-emerald-300">Mode 2 Scanner Aktif (Siswa, Guru &amp; Kepsek)</p>
                 </div>
-                <p class="text-slate-400 leading-relaxed">Siap menerima input bergantian atau beruntun dari 2 scanner USB/Wireless sekaligus tanpa jeda notifikasi yang lama.</p>
+                <p class="text-slate-400 leading-relaxed">Siap menerima input bergantian atau beruntun dari 2 scanner USB/Wireless sekaligus dengan durasi notifikasi yang seimbang.</p>
               </div>
             </div>
 
@@ -258,7 +258,7 @@
 
   </main>
 
-  <!-- Pop-up Notifikasi Konfirmasi Absen Masuk / Terlambat / Pulang Berhasil (Cepat Menutup) -->
+  <!-- Pop-up Notifikasi Konfirmasi Absen Masuk / Terlambat / Pulang Berhasil -->
   <div id="notifOverlay" onclick="hideNotifOverlay()" class="fixed inset-0 bg-slate-950/75 z-50 hidden items-center justify-center p-5 cursor-pointer transition-opacity duration-100">
     <div id="notifCard" class="bg-slate-900 border-2 border-emerald-500 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl space-y-2.5 transform transition-all duration-100 scale-100">
       <div id="notifIconCircle" class="w-16 h-16 mx-auto rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-3xl shadow-lg">
@@ -309,10 +309,10 @@
     const SCHEDULE_CACHE_KEY = "smp_pembangunan_schedule_cache_v2";
     const LIVE_POLL_INTERVAL_MS = 1500;
 
-    // Durasi tampil pop-up notifikasi dibuat singkat agar cepat menutup
-    const NOTIF_DURATION_SUCCESS_MS = 400;
-    const NOTIF_DURATION_LATE_MS = 500;
-    const NOTIF_DURATION_ERROR_MS = 650;
+    // Durasi tampil pop-up notifikasi: cukup terbaca namun tetap cepat menutup saat scan beruntun
+    const NOTIF_DURATION_SUCCESS_MS = 700;
+    const NOTIF_DURATION_LATE_MS = 850;
+    const NOTIF_DURATION_ERROR_MS = 1050;
     const SAME_CODE_DEBOUNCE_MS = 700;
     const SCANNER_BURST_GAP_MS = 80;
     const SCANNER_AUTO_FLUSH_MS = 65;
@@ -842,7 +842,6 @@
         }
 
         const now = Date.now();
-        // Jika jeda antar karakter > 80ms, anggap sebagai scan baru dari salah satu dari 2 scanner
         if (hwScanBuffer.length > 0 && (now - hwLastKeyTime) > SCANNER_BURST_GAP_MS) {
           flushHardwareScannerBuffer("Scanner USB/Wireless");
         }
@@ -1518,7 +1517,6 @@
       if (!code) return;
 
       const now = Date.now();
-      // Hanya tahan jika kode yang sama persis terbaca ulang dalam < 700ms; kode berbeda langsung diproses
       if (code === lastScannedCode && (now - lastScannedTime) < SAME_CODE_DEBOUNCE_MS) {
         return;
       }
