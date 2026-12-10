@@ -139,7 +139,7 @@
                   <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
                   <p class="font-extrabold text-emerald-300">Mode 2 Scanner Aktif (Siswa, Guru &amp; Kepsek)</p>
                 </div>
-                <p class="text-slate-400 leading-relaxed">Siap menerima input bergantian atau beruntun dari 2 scanner USB/Wireless sekaligus dengan notifikasi tutup cepat (250 ms).</p>
+                <p class="text-slate-400 leading-relaxed">Siap menerima input bergantian atau beruntun dari 2 scanner USB/Wireless sekaligus tanpa jeda notifikasi yang lama.</p>
               </div>
             </div>
 
@@ -258,9 +258,9 @@
 
   </main>
 
-  <!-- Pop-up Notifikasi Konfirmasi Absen Masuk / Terlambat / Pulang Berhasil (Tutup Cepat 250 ms) -->
-  <div id="notifOverlay" onclick="hideNotifOverlay()" class="fixed inset-0 bg-slate-950/75 z-50 hidden items-center justify-center p-5 cursor-pointer transition-opacity duration-75">
-    <div id="notifCard" class="bg-slate-900 border-2 border-emerald-500 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl space-y-2.5 transform transition-all duration-75 scale-100">
+  <!-- Pop-up Notifikasi Konfirmasi Absen Masuk / Terlambat / Pulang Berhasil (Cepat Menutup) -->
+  <div id="notifOverlay" onclick="hideNotifOverlay()" class="fixed inset-0 bg-slate-950/75 z-50 hidden items-center justify-center p-5 cursor-pointer transition-opacity duration-100">
+    <div id="notifCard" class="bg-slate-900 border-2 border-emerald-500 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl space-y-2.5 transform transition-all duration-100 scale-100">
       <div id="notifIconCircle" class="w-16 h-16 mx-auto rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-3xl shadow-lg">
         <i id="notifIcon" class="fa-solid fa-check"></i>
       </div>
@@ -309,10 +309,10 @@
     const SCHEDULE_CACHE_KEY = "smp_pembangunan_schedule_cache_v2";
     const LIVE_POLL_INTERVAL_MS = 1500;
 
-    // Durasi tampil pop-up notifikasi: 250 ms agar cepat menutup saat scan beruntun
-    const NOTIF_DURATION_SUCCESS_MS = 250;
-    const NOTIF_DURATION_LATE_MS = 250;
-    const NOTIF_DURATION_ERROR_MS = 250;
+    // Durasi tampil pop-up notifikasi dibuat singkat agar cepat menutup
+    const NOTIF_DURATION_SUCCESS_MS = 400;
+    const NOTIF_DURATION_LATE_MS = 500;
+    const NOTIF_DURATION_ERROR_MS = 650;
     const SAME_CODE_DEBOUNCE_MS = 700;
     const SCANNER_BURST_GAP_MS = 80;
     const SCANNER_AUTO_FLUSH_MS = 65;
@@ -842,6 +842,7 @@
         }
 
         const now = Date.now();
+        // Jika jeda antar karakter > 80ms, anggap sebagai scan baru dari salah satu dari 2 scanner
         if (hwScanBuffer.length > 0 && (now - hwLastKeyTime) > SCANNER_BURST_GAP_MS) {
           flushHardwareScannerBuffer("Scanner USB/Wireless");
         }
@@ -1517,6 +1518,7 @@
       if (!code) return;
 
       const now = Date.now();
+      // Hanya tahan jika kode yang sama persis terbaca ulang dalam < 700ms; kode berbeda langsung diproses
       if (code === lastScannedCode && (now - lastScannedTime) < SAME_CODE_DEBOUNCE_MS) {
         return;
       }
@@ -1837,19 +1839,19 @@
       }
 
       if (mode === "OUT") {
-        card.className = "bg-slate-900 border-2 border-blue-500 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl space-y-2.5 transform transition-all duration-75 scale-100";
+        card.className = "bg-slate-900 border-2 border-blue-500 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl space-y-2.5 transform transition-all duration-100 scale-100";
         circle.className = "w-16 h-16 mx-auto rounded-full bg-blue-500 text-white flex items-center justify-center text-3xl shadow-lg shadow-blue-500/30";
         icon.className = "fa-solid fa-right-from-bracket";
         badge.className = "inline-block px-3 py-0.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-blue-500/20 text-blue-300";
         badge.textContent = isPulangAwal ? "PULANG LEBIH AWAL BERHASIL" : "ABSEN PULANG BERHASIL";
       } else if (isLate) {
-        card.className = "bg-slate-900 border-2 border-amber-500 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl space-y-2.5 transform transition-all duration-75 scale-100";
+        card.className = "bg-slate-900 border-2 border-amber-500 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl space-y-2.5 transform transition-all duration-100 scale-100";
         circle.className = "w-16 h-16 mx-auto rounded-full bg-amber-500 text-slate-950 flex items-center justify-center text-3xl shadow-lg shadow-amber-500/30";
         icon.className = "fa-solid fa-clock";
         badge.className = "inline-block px-3 py-0.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-300";
         badge.textContent = "ABSEN MASUK BERHASIL (TERLAMBAT)";
       } else {
-        card.className = "bg-slate-900 border-2 border-emerald-500 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl space-y-2.5 transform transition-all duration-75 scale-100";
+        card.className = "bg-slate-900 border-2 border-emerald-500 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl space-y-2.5 transform transition-all duration-100 scale-100";
         circle.className = "w-16 h-16 mx-auto rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-3xl shadow-lg shadow-emerald-500/30";
         icon.className = "fa-solid fa-check";
         badge.className = "inline-block px-3 py-0.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-emerald-500/20 text-emerald-300";
@@ -1889,7 +1891,7 @@
         }
       }
 
-      card.className = "bg-slate-900 border-2 border-rose-500 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl space-y-2.5 transform transition-all duration-75 scale-100";
+      card.className = "bg-slate-900 border-2 border-rose-500 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl space-y-2.5 transform transition-all duration-100 scale-100";
       circle.className = "w-16 h-16 mx-auto rounded-full bg-rose-500 text-white flex items-center justify-center text-3xl shadow-lg shadow-rose-500/30";
       icon.className = "fa-solid fa-xmark";
       badge.className = "inline-block px-3 py-0.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-rose-500/20 text-rose-300";
