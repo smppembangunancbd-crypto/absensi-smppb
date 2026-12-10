@@ -45,7 +45,7 @@
         </div>
         <div>
           <h1 class="font-extrabold text-sm sm:text-base leading-tight">Scanner Absensi Live</h1>
-          <p class="text-[11px] text-emerald-400 font-semibold">SMP Pembangunan • Siswa & Guru • Multi-Scanner</p>
+          <p class="text-[11px] text-emerald-400 font-semibold">SMP Pembangunan • Siswa, Guru &amp; Kepsek • Multi-Scanner</p>
         </div>
       </div>
       <div class="flex items-center gap-1.5">
@@ -355,6 +355,9 @@
       alasanPulangAwal: ""
     };
 
+    // Jadwal spesifik per user dari GAS (termasuk KEPSEK / KEPALA_SEKOLAH)
+    let todayUserSchedulesMap = {};
+
     let soundEnabled = true;
     let sharedBeepCtx = null;
     let chimeSuccessAudio = null;
@@ -408,6 +411,9 @@
         if (parsed && parsed.guru && parsed.guru.dateStr === todayStr) {
           todayGuruScheduleConfig = Object.assign({}, todayGuruScheduleConfig, parsed.guru);
         }
+        if (parsed && parsed.userSchedules && typeof parsed.userSchedules === "object") {
+          todayUserSchedulesMap = parsed.userSchedules;
+        }
       } catch (e) {}
     }
 
@@ -415,7 +421,8 @@
       try {
         localStorage.setItem(SCHEDULE_CACHE_KEY, JSON.stringify({
           siswa: todayScheduleConfig,
-          guru: todayGuruScheduleConfig
+          guru: todayGuruScheduleConfig,
+          userSchedules: todayUserSchedulesMap
         }));
       } catch (e) {}
     }
@@ -464,6 +471,14 @@
             });
           }
 
+          if (json.userSchedules && typeof json.userSchedules === "object") {
+            const normalizedMap = {};
+            Object.keys(json.userSchedules).forEach(k => {
+              normalizedMap[String(k).trim().toUpperCase()] = json.userSchedules[k];
+            });
+            todayUserSchedulesMap = normalizedMap;
+          }
+
           saveScheduleCache();
           evaluateAutoScanMode();
         }
@@ -472,7 +487,7 @@
 
     function detectRoleFromFields(code, roleField, kelasJabatanField) {
       const explicitRole = String(roleField || "").trim().toUpperCase();
-      if (explicitRole === "GURU" || explicitRole === "ADMIN" || explicitRole === "STAFF" || explicitRole === "TENDIK") {
+      if (explicitRole === "GURU" || explicitRole === "ADMIN" || explicitRole === "STAFF" || explicitRole === "TENDIK" || explicitRole === "KEPSEK" || explicitRole === "KEPALA_SEKOLAH") {
         return "GURU";
       }
       if (explicitRole === "SISWA") {
@@ -482,9 +497,11 @@
       const kj = String(kelasJabatanField || "").trim().toUpperCase();
       if (
         upperCode.startsWith("GURU") ||
+        upperCode.startsWith("KEPSEK") ||
         upperCode.startsWith("NIP") ||
         kj.includes("GURU") ||
         kj.includes("KEPALA") ||
+        kj.includes("KEPSEK") ||
         kj.includes("OPERATOR") ||
         kj.includes("STAF") ||
         kj.includes("TATA USAHA") ||
@@ -495,7 +512,23 @@
       return "SISWA";
     }
 
+    function isKepsekProfile(code, profile) {
+      const upperCode = String(code || "").trim().toUpperCase();
+      const kj = String((profile && profile.kelas_jabatan) || "").trim().toUpperCase();
+      const role = String((profile && profile.role) || "").trim().toUpperCase();
+      return (
+        upperCode.startsWith("KEPSEK") ||
+        kj.includes("KEPALA SEKOLAH") ||
+        kj.includes("KEPSEK") ||
+        role === "KEPSEK" ||
+        role === "KEPALA_SEKOLAH"
+      );
+    }
+
     function isGuruProfile(code, profile) {
+      if (isKepsekProfile(code, profile)) {
+        return true;
+      }
       if (profile && profile.role) {
         return profile.role === "GURU";
       }
@@ -553,7 +586,6 @@
           .from("users")
           .select("id_user, nama, kelas_jabatan, role");
 
-        // Fallback jika kolom 'role' belum tersedia di skema tabel users
         if (res.error) {
           res = await sb
             .from("users")
@@ -987,15 +1019,63 @@
       return (parseInt(match[1], 10) * 60) + parseInt(match[2], 10);
     }
 
-    // Pengecekan keterlambatan terpisah antara GURU dan SISWA
+    // Penentuan jadwal efektif per user (Kepala Sekolah masuk 09:00, pulang terpisah dari siswa)
+    function getEffectiveScheduleForUser(code, userProfile = null) {
+      const normCode = String(code || "").trim().toUpperCase();
+      const isKepsek = isKepsekProfile(normCode, userProfile);
+      const isGuru = isGuruProfile(normCode, userProfile);
+      const baseGuru = todayGuruScheduleConfig || buildDefaultGuruSchedule();
+      const baseSiswa = todayScheduleConfig || {};
+      const entry =
+        todayUserSchedulesMap[normCode] ||
+        (isKepsek ? (todayUserSchedulesMap["KEPSEK"] || todayUserSchedulesMap["KEPALA_SEKOLAH"]) : null) ||
+        null;
+
+      let jamMasuk = isGuru ? (baseGuru.jamMasuk || "07:00") : (baseSiswa.jamMasuk || "07:00");
+      let jamPulang = isGuru ? (baseGuru.jamPulang || "13:30") : (baseSiswa.jamPulang || "14:00");
+      let toleransi = Number(isGuru ? baseGuru.toleransi : baseSiswa.toleransi);
+      if (isNaN(toleransi)) toleransi = 15;
+      let statusHari = String((entry && entry.statusHari) || (isGuru ? baseGuru.statusHari : baseSiswa.statusHari) || "Aktif");
+
+      if (entry && entry.jamMasuk) {
+        jamMasuk = entry.jamMasuk;
+      }
+      if (entry && entry.jamPulang) {
+        jamPulang = entry.jamPulang;
+      }
+      if (entry && entry.toleransi !== undefined && !isNaN(Number(entry.toleransi))) {
+        toleransi = Number(entry.toleransi);
+      }
+
+      if (isKepsek) {
+        jamMasuk = entry && entry.jamMasuk ? entry.jamMasuk : "09:00";
+        jamPulang = (entry && entry.jamPulang && !String(entry.jamPulang).toUpperCase().includes("SISWA"))
+          ? entry.jamPulang
+          : (baseGuru.jamPulang || "13:30");
+      }
+
+      const isPulangAwal = isKepsek ? false : Boolean(baseSiswa.isPulangAwal);
+      const alasanPulangAwal = isKepsek ? "" : String(baseSiswa.alasanPulangAwal || "").trim();
+
+      return {
+        isKepsek,
+        isGuru,
+        jamMasuk,
+        jamPulang,
+        toleransi,
+        statusHari,
+        isPulangAwal,
+        alasanPulangAwal
+      };
+    }
+
+    // Pengecekan keterlambatan terpisah antara KEPSEK, GURU, dan SISWA
     function checkLateStatus(mode, waktuScanHHMM, userProfile = null, rawCode = "", serverStatus = "", serverMessage = "", serverIsLate = false) {
       if (mode !== "IN") {
         return { isLate: false, text: "" };
       }
 
-      const isGuru = isGuruProfile(rawCode, userProfile);
-      const activeSchedule = isGuru ? todayGuruScheduleConfig : todayScheduleConfig;
-
+      const activeSchedule = getEffectiveScheduleForUser(rawCode, userProfile);
       const combined = `${serverStatus} ${serverMessage}`.toLowerCase();
       const masukMins = timeToMinutes(activeSchedule.jamMasuk || "07:00");
       const tolMins = Number(activeSchedule.toleransi) || 0;
@@ -1040,7 +1120,6 @@
     }
 
     function evaluateAutoScanMode() {
-      // Pastikan jadwal guru menyesuaikan hari jika belum ada cache hari ini
       if (todayGuruScheduleConfig.dateStr !== getTodayWibDateStr()) {
         todayGuruScheduleConfig = buildDefaultGuruSchedule();
       }
@@ -1053,7 +1132,6 @@
       const earliestMasuk = Math.min(siswaMasuk, guruMasuk);
       const bukaMasukMinutes = Math.max(0, earliestMasuk - 120);
 
-      // Gunakan jam pulang paling awal antara Siswa dan Guru agar guru (terutama hari Jumat 10:30) tidak salah masuk mode IN
       const siswaOffset = todayScheduleConfig.isPulangAwal ? 60 : 240;
       const guruOffset = todayGuruScheduleConfig.isPulangAwal ? 45 : 90;
       const bukaPulangSiswa = Math.max(bukaMasukMinutes + 60, siswaPulang - siswaOffset);
@@ -1497,17 +1575,18 @@
 
       const cachedProfile = getCachedUserProfile(cleanCode);
       const isGuru = isGuruProfile(cleanCode, cachedProfile);
-      const activeSchedule = isGuru ? todayGuruScheduleConfig : todayScheduleConfig;
+      const activeSchedule = getEffectiveScheduleForUser(cleanCode, cachedProfile);
 
       const isPulangAwalToday =
         scanMode === "OUT" &&
-        activeSchedule.dateStr === getTodayWibDateStr() &&
+        !activeSchedule.isKepsek &&
+        todayScheduleConfig.dateStr === getTodayWibDateStr() &&
         Boolean(activeSchedule.isPulangAwal && activeSchedule.alasanPulangAwal);
       const alasanPulangAwal = isPulangAwalToday ? activeSchedule.alasanPulangAwal : "";
       const modeLabel = scanMode === "IN" ? "MASUK" : (isPulangAwalToday ? "PULANG AWAL" : "PULANG");
 
       const displayNameMain = cachedProfile && cachedProfile.nama ? cachedProfile.nama : `ID: ${cleanCode}`;
-      const roleTag = isGuru ? "GURU/TENDIK" : "SISWA";
+      const roleTag = activeSchedule.isKepsek ? "KEPALA SEKOLAH" : (isGuru ? "GURU/TENDIK" : "SISWA");
       const displaySubInfo = cachedProfile && cachedProfile.kelas_jabatan
         ? `${cachedProfile.kelas_jabatan} • ${cleanCode}`
         : `${roleTag} • ${cleanCode}`;
@@ -2036,7 +2115,6 @@
         const normCode = idUser.toUpperCase();
         const mode = String(row.mode || "IN").trim().toUpperCase();
         const metode = String(row.metode || "Multi-Scanner").trim();
-        const alasan = String(row.alasan || "").trim();
         const jamWib = formatIsoToWibHHMM(row.created_at) || "00:00";
         const statusWa = String(row.wa_status || "").trim();
         const statusGas = String(row.gsheet_status || "").trim();
@@ -2046,6 +2124,8 @@
         }
 
         const profile = getCachedUserProfile(idUser);
+        const isKepsekRow = isKepsekProfile(idUser, profile);
+        const alasan = isKepsekRow ? "" : String(row.alasan || "").trim();
         const titleDisplay = formatUserDisplay(idUser, profile);
 
         const keyUnique = row.id ? `sb_${row.id}` : `${normCode}_${mode}_${jamWib}`;
@@ -2055,9 +2135,8 @@
         const isBrandNew = !knownRowKeys.has(keyUnique);
         if (isBrandNew) knownRowKeys.add(keyUnique);
 
-        // Gunakan profil & kode untuk menentukan apakah GURU atau SISWA
         const lateInfo = checkLateStatus(mode, jamWib, profile, idUser);
-        const isPulangAwal = mode === "OUT" && Boolean(alasan);
+        const isPulangAwal = mode === "OUT" && !isKepsekRow && Boolean(alasan);
         const modeText = mode === "OUT"
           ? (isPulangAwal ? `Pulang Awal (${alasan})` : "Pulang")
           : (lateInfo.isLate ? "Masuk • Terlambat" : "Masuk • Hadir");
