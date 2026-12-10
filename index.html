@@ -233,9 +233,13 @@
               <span id="liveDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
               <h3 class="text-xs font-extrabold text-slate-200">Live Feed Kehadiran Hari Ini</h3>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-1.5 flex-wrap">
               <span id="syncStatusBadge" class="hidden text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 animate-pulse">Sync 0...</span>
               <span id="liveLastUpdate" class="text-[10px] font-mono text-emerald-300">Menghubungkan...</span>
+              <button type="button" id="btnRetryGas" onclick="triggerManualRetryGas()" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-amber-500/20 border border-slate-700 text-slate-300 text-[10px] font-extrabold inline-flex items-center gap-1 transition" title="Kirim ulang log gagal (GAS_REJECTED) ke Google Sheets">
+                <i id="retryGasIcon" class="fa-solid fa-cloud-arrow-up"></i>
+                <span id="retryGasLabel">Retry GAS</span>
+              </button>
               <button type="button" onclick="fetchLiveAttendanceFeed(true)" class="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]" title="Segarkan Sekarang">
                 <i id="liveRefreshIcon" class="fa-solid fa-arrows-rotate"></i>
               </button>
@@ -295,6 +299,7 @@
     // =========================================================================
     const SUPABASE_URL = "https://kjgobmqkrzbmwfgfqtuv.supabase.co";
     const SUPABASE_API_KEY = "sb_publishable_--H-qyuh3X1ahIpq8EjD2w_MiTtCEQO";
+    const EDGE_PROCESS_SCAN_URL = `${SUPABASE_URL}/functions/v1/process-scan`;
     const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbytFH-lXi2e5tZVqlTl5YkRcT124hrEaRriDhYYr9tFUaHlMD5WH4ZsRCcj4vkSR1eu/exec";
 
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_API_KEY);
@@ -334,6 +339,8 @@
     let activeNotifCode = "";
     let syncQueue = [];
     let isSyncWorkerRunning = false;
+    let isManualRetryGasRunning = false;
+    let failedGasCountToday = 0;
     let offlineRetryTimer = null;
     let knownRowKeys = new Set();
     let livePollTimer = null;
@@ -506,6 +513,111 @@
         if (pendingBadge) {
           pendingBadge.textContent = `${syncQueue.length} antrean`;
         }
+      }
+    }
+
+    function updateRetryGasButtonUI() {
+      const btn = document.getElementById("btnRetryGas");
+      const icon = document.getElementById("retryGasIcon");
+      const label = document.getElementById("retryGasLabel");
+      if (!btn || !icon || !label) return;
+
+      btn.disabled = isManualRetryGasRunning;
+
+      if (isManualRetryGasRunning) {
+        btn.className = "px-2 py-1 rounded-lg bg-amber-500/25 border border-amber-500/50 text-amber-200 text-[10px] font-extrabold inline-flex items-center gap-1 cursor-wait";
+        icon.className = "fa-solid fa-spinner fa-spin";
+        return;
+      }
+
+      if (failedGasCountToday > 0) {
+        btn.className = "px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-300 text-[10px] font-extrabold inline-flex items-center gap-1 transition";
+        icon.className = "fa-solid fa-cloud-arrow-up";
+        label.textContent = `Retry GAS (${failedGasCountToday})`;
+      } else {
+        btn.className = "px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-[10px] font-extrabold inline-flex items-center gap-1 transition";
+        icon.className = "fa-solid fa-cloud-arrow-up";
+        label.textContent = "Retry GAS";
+      }
+    }
+
+    async function triggerManualRetryGas() {
+      if (isManualRetryGasRunning) return;
+      if (!navigator.onLine) {
+        showResult("error", "OFFLINE", "Tidak Ada Koneksi Internet", "Hubungkan internet terlebih dahulu sebelum menjalankan Retry GAS.");
+        return;
+      }
+
+      isManualRetryGasRunning = true;
+      const label = document.getElementById("retryGasLabel");
+      if (label) label.textContent = "Sync GAS...";
+      updateRetryGasButtonUI();
+
+      let totalSynced = 0;
+      let totalFailed = 0;
+      let batch = 1;
+      const todayDate = getTodayWibDateStr();
+
+      try {
+        while (true) {
+          if (label) label.textContent = `Sync B${batch}...`;
+          const res = await fetch(EDGE_PROCESS_SCAN_URL, {
+            method: "POST",
+            headers: {
+              "Authorization": `Bearer ${SUPABASE_API_KEY}`,
+              "apikey": SUPABASE_API_KEY,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              action: "retry_gas",
+              tanggal: todayDate,
+              limit: 10
+            })
+          });
+
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
+
+          const data = await res.json();
+          totalSynced += Number(data.synced || 0);
+          totalFailed = Number(data.failed || 0);
+
+          if (!data.remaining || Number(data.synced || 0) === 0) {
+            break;
+          }
+          batch++;
+        }
+
+        await fetchLiveAttendanceFeed(true);
+
+        if (totalSynced > 0) {
+          showResult(
+            "success",
+            "RETRY GAS SELESAI",
+            `${totalSynced} Data Berhasil Masuk Spreadsheet`,
+            totalFailed > 0
+              ? `Masih tersisa ${totalFailed} antrean yang belum siap, akan dicoba ulang otomatis.`
+              : "Seluruh antrean GAS_REJECTED hari ini sudah tersinkron."
+          );
+        } else {
+          showResult(
+            "success",
+            "SHEET SUDAH SINKRON",
+            "Tidak Ada Antrean GAS_REJECTED",
+            "Seluruh data kehadiran hari ini sudah tersimpan di Google Sheets."
+          );
+        }
+      } catch (err) {
+        showResult(
+          "error",
+          "GAGAL RETRY GAS",
+          "Koneksi Edge Function Terganggu",
+          `Terproses: ${totalSynced} • Silakan klik Retry GAS kembali (${err.message || err}).`
+        );
+      } finally {
+        isManualRetryGasRunning = false;
+        updateRetryGasButtonUI();
       }
     }
 
@@ -714,9 +826,10 @@
       loadOfflineQueue();
       updateNetworkUI();
       updateSyncBadge();
+      updateRetryGasButtonUI();
 
       fetchTodayScheduleFromGas();
-      setInterval(fetchTodayScheduleFromGas, 180000); // Segarkan jadwal & Pulang Awal setiap 3 menit
+      setInterval(fetchTodayScheduleFromGas, 180000);
       syncUsersDirectoryFromSupabase();
       setDeviceMode("MULTI_SCANNER", false);
 
@@ -829,7 +942,6 @@
       const pulangBase = timeToMinutes(todayScheduleConfig.jamPulang || "14:00");
 
       const bukaMasukMinutes = Math.max(0, masukBase - 120);
-      // Jika Pulang Awal aktif, buka mode pulang lebih cepat (60 menit sebelum jam pulang awal)
       const offsetPulang = todayScheduleConfig.isPulangAwal ? 60 : 300;
       const bukaPulangMinutes = Math.max(bukaMasukMinutes + 60, pulangBase - offsetPulang);
 
@@ -1785,6 +1897,7 @@
       const serverCodeModes = new Set();
       const updatedServerLogs = [];
       const isInitialLoad = knownRowKeys.size === 0;
+      let rejectedCount = 0;
 
       scanRows.forEach(row => {
         const idUser = String(row.id_user || "").trim();
@@ -1797,6 +1910,10 @@
         const jamWib = formatIsoToWibHHMM(row.created_at) || "00:00";
         const statusWa = String(row.wa_status || "").trim();
         const statusGas = String(row.gsheet_status || "").trim();
+
+        if (statusGas.startsWith("GAS_REJECTED") || statusGas.startsWith("ERROR") || statusGas.startsWith("HTTP_")) {
+          rejectedCount++;
+        }
 
         const profile = getCachedUserProfile(idUser);
         const titleDisplay = formatUserDisplay(idUser, profile);
@@ -1838,6 +1955,9 @@
           isNew: isBrandNew && !isInitialLoad
         });
       });
+
+      failedGasCountToday = rejectedCount;
+      updateRetryGasButtonUI();
 
       const pendingOptimistic = sessionLogs.filter(item => {
         if (!item.isOptimistic || syncQueue.length === 0) return false;
