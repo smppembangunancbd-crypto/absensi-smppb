@@ -226,7 +226,7 @@
           </div>
         </div>
 
-        <!-- Live Feed Kehadiran Hari Ini (Real-Time Auto-Refresh 1.5 Detik) -->
+        <!-- Live Feed Kehadiran Hari Ini (Supabase scan_logs) -->
         <div class="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
           <div class="px-4 py-2.5 border-b border-slate-800 flex flex-wrap justify-between items-center gap-2">
             <div class="flex items-center gap-2">
@@ -243,7 +243,7 @@
             </div>
           </div>
           <div id="sessionHistoryList" class="divide-y divide-slate-800/80 max-h-56 lg:max-h-[340px] overflow-y-auto text-xs">
-            <div class="p-4 text-center text-slate-500">Memuat data kehadiran hari ini dari Spreadsheet...</div>
+            <div class="p-4 text-center text-slate-500">Memuat data kehadiran hari ini dari Supabase...</div>
           </div>
         </div>
       </div>
@@ -291,7 +291,7 @@
 
   <script>
     // =========================================================================
-    // KONFIGURASI SUPABASE & GOOGLE APPS SCRIPT (AMAN UNTUK GITHUB & SIAP PAKAI)
+    // KONFIGURASI SUPABASE & GOOGLE APPS SCRIPT
     // =========================================================================
     const SUPABASE_URL = "https://kjgobmqkrzbmwfgfqtuv.supabase.co";
     const SUPABASE_API_KEY = "sb_publishable_--H-qyuh3X1ahIpq8EjD2w_MiTtCEQO";
@@ -335,7 +335,7 @@
     let isFetchingLiveFeed = false;
     let fetchStartedAt = 0;
 
-    // Cache lokal profil user (id_user -> { nama, kelas_jabatan }) agar notif instan menampilkan nama
+    // Cache lokal profil user (id_user -> { nama, kelas_jabatan })
     let usersDirectoryMap = {};
 
     // Buffer khusus input multi-scanner USB / Wireless (1–5 alat)
@@ -610,7 +610,6 @@
       }
     }
 
-    // Pengecekan terpisah per mode: OUT (Pulang) TIDAK mensyaratkan IN (Masuk)
     function hasAttendedToday(code, mode) {
       const normalizedCode = String(code || "").trim().toUpperCase();
       const records = getDailyAttendanceRecord();
@@ -625,17 +624,6 @@
       try {
         localStorage.setItem(getTodayDateKey(), JSON.stringify(records));
       } catch (e) {}
-    }
-
-    function unmarkAttendedToday(code, mode) {
-      const normalizedCode = String(code || "").trim().toUpperCase();
-      const records = getDailyAttendanceRecord();
-      if (records[normalizedCode] && records[normalizedCode][mode]) {
-        delete records[normalizedCode][mode];
-        try {
-          localStorage.setItem(getTodayDateKey(), JSON.stringify(records));
-        } catch (e) {}
-      }
     }
 
     if ("BarcodeDetector" in window) {
@@ -667,9 +655,7 @@
       updateNetworkUI();
       updateSyncBadge();
 
-      // Sinkronkan master data nama user dari Supabase agar pop-up notif langsung pakai nama
       syncUsersDirectoryFromSupabase();
-
       setDeviceMode("MULTI_SCANNER", false);
 
       if (syncQueue.length > 0) {
@@ -693,6 +679,7 @@
       setupHardwareScannerListener();
       evaluateAutoScanMode();
       setInterval(evaluateAutoScanMode, 10000);
+      subscribeScanLogsRealtime();
       startLiveFeedPolling();
     });
 
@@ -1221,7 +1208,6 @@
         : (cachedProfile ? `ID: ${cleanCode}` : "");
       const displayTitleFull = formatUserDisplay(cleanCode, cachedProfile);
 
-      // Hanya cek duplikat untuk mode yang sama (OUT boleh tanpa IN)
       if (hasAttendedToday(cleanCode, scanMode)) {
         playBeep(false);
         const alreadyMsg = `Sudah melakukan Absen ${modeLabel} hari ini (maksimal 1x per hari).`;
@@ -1368,7 +1354,6 @@
             job.isLate ? "TERLAMBAT" : (job.mode === "OUT" ? "PULANG" : "MASUK")
           );
 
-          // Perbarui kartu hasil & pop-up modal jika masih menampilkan user yang sama
           const resultCard = document.getElementById("resultCard");
           if (resultCard && resultCard.dataset.activeCode === job.code) {
             showResult(
@@ -1575,7 +1560,48 @@
       }
     }
 
-    // ==================== REAL-TIME LIVE FEED POLLING (ANTI-MACET) ====================
+    // ==================== REAL-TIME LIVE FEED SUPABASE scan_logs ====================
+    function getTodayWibIsoRange() {
+      const now = new Date();
+      const wibDateStr = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Jakarta",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).format(now);
+
+      return {
+        startIso: `${wibDateStr}T00:00:00+07:00`,
+        endIso: `${wibDateStr}T23:59:59.999+07:00`
+      };
+    }
+
+    function formatIsoToWibHHMM(isoStr) {
+      if (!isoStr) return "";
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return "";
+      return new Intl.DateTimeFormat("id-ID", {
+        timeZone: "Asia/Jakarta",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false
+      }).format(d).replace(/\./g, ":");
+    }
+
+    function subscribeScanLogsRealtime() {
+      try {
+        sb.channel("live-scan-logs-today")
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "scan_logs" },
+            () => {
+              fetchLiveAttendanceFeed(false);
+            }
+          )
+          .subscribe();
+      } catch (e) {}
+    }
+
     function startLiveFeedPolling() {
       if (livePollTimer) clearTimeout(livePollTimer);
 
@@ -1600,10 +1626,7 @@
     });
 
     async function fetchLiveAttendanceFeed(isManual = false) {
-      const gasUrl = getGasUrl();
-      if (!gasUrl || !gasUrl.startsWith("http")) return;
-
-      if (isFetchingLiveFeed && !isManual && (Date.now() - fetchStartedAt) < 5000) {
+      if (isFetchingLiveFeed && !isManual && (Date.now() - fetchStartedAt) < 4000) {
         return;
       }
 
@@ -1614,71 +1637,59 @@
       const dot = document.getElementById("liveDot");
       if (icon && isManual) icon.classList.add("fa-spin");
 
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4500);
-
       try {
-        const separator = gasUrl.includes("?") ? "&" : "?";
-        const url = `${gasUrl}${separator}action=liveFeed&_=${Date.now()}`;
-        const response = await fetch(url, {
-          method: "GET",
-          redirect: "follow",
-          cache: "no-store",
-          signal: controller.signal
+        if (Object.keys(usersDirectoryMap).length === 0) {
+          await syncUsersDirectoryFromSupabase();
+        }
+
+        const { startIso, endIso } = getTodayWibIsoRange();
+        const { data, error } = await sb
+          .from("scan_logs")
+          .select("id, id_user, mode, metode, wa_status, gsheet_status, created_at")
+          .gte("created_at", startIso)
+          .lte("created_at", endIso)
+          .order("created_at", { ascending: false })
+          .limit(100);
+
+        if (error) {
+          throw new Error(error.message);
+        }
+
+        updateNetworkUI();
+        mergeSupabaseScanLogsFeed(Array.isArray(data) ? data : []);
+
+        const nowStr = new Date().toLocaleTimeString("id-ID", {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit"
         });
-
-        const rawText = await response.text();
-        let res = null;
-        try {
-          res = JSON.parse(rawText);
-        } catch (parseErr) {
-          if (updEl) updEl.textContent = "Cek Deployment GAS";
-          if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-rose-500";
-          return;
-        }
-
-        if (res && res.success && Array.isArray(res.data)) {
-          updateNetworkUI();
-          if (res.schedule) {
-            todayScheduleConfig = Object.assign(todayScheduleConfig, res.schedule);
-            evaluateAutoScanMode();
-          }
-          mergeSpreadsheetLiveFeed(res.data);
-          const nowStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-          if (updEl) updEl.textContent = `Live • ${nowStr}`;
-          if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping";
-        } else {
-          if (updEl) updEl.textContent = "Menunggu data...";
-          if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400";
-        }
+        if (updEl) updEl.textContent = `Supabase Live • ${nowStr}`;
+        if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping";
       } catch (e) {
         updateNetworkUI();
-        if (updEl) updEl.textContent = navigator.onLine ? "Mencoba ulang..." : "Offline • Menunggu koneksi";
+        if (updEl) {
+          updEl.textContent = navigator.onLine ? "Mencoba ulang..." : "Offline • Menunggu koneksi";
+        }
         if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400";
       } finally {
-        clearTimeout(timeoutId);
         isFetchingLiveFeed = false;
         if (icon) icon.classList.remove("fa-spin");
       }
     }
 
-    function syncLocalLockWithSpreadsheet(serverRows) {
+    function syncLocalLockWithSupabaseLogs(scanRows) {
       if (syncQueue.length > 0) return;
 
       const freshRecords = {};
-      serverRows.forEach(row => {
-        const idUser = String(row.idUser || row.nisNip || row.kode || "").trim().toUpperCase();
-        if (!idUser) return;
-        const jamMasuk = String(row.jamMasuk || "").trim();
-        const jamPulang = String(row.jamPulang || "").trim();
+      scanRows.forEach(row => {
+        const idUser = String(row.id_user || "").trim().toUpperCase();
+        const mode = String(row.mode || "IN").trim().toUpperCase();
+        if (!idUser || (mode !== "IN" && mode !== "OUT")) return;
 
-        if (jamMasuk && jamMasuk !== "-") {
+        const jamWib = formatIsoToWibHHMM(row.created_at);
+        if (jamWib) {
           if (!freshRecords[idUser]) freshRecords[idUser] = {};
-          freshRecords[idUser]["IN"] = jamMasuk;
-        }
-        if (jamPulang && jamPulang !== "-") {
-          if (!freshRecords[idUser]) freshRecords[idUser] = {};
-          freshRecords[idUser]["OUT"] = jamPulang;
+          freshRecords[idUser][mode] = jamWib;
         }
       });
 
@@ -1687,77 +1698,62 @@
       } catch (e) {}
     }
 
-    function mergeSpreadsheetLiveFeed(serverRows) {
-      syncLocalLockWithSpreadsheet(serverRows);
+    function mergeSupabaseScanLogsFeed(scanRows) {
+      syncLocalLockWithSupabaseLogs(scanRows);
 
       const serverKeys = new Set();
       const serverCodeModes = new Set();
       const updatedServerLogs = [];
       const isInitialLoad = knownRowKeys.size === 0;
-      let cacheUpdated = false;
 
-      serverRows.forEach(row => {
-        const idUser = String(row.idUser || row.nisNip || row.kode || "").trim();
+      scanRows.forEach(row => {
+        const idUser = String(row.id_user || "").trim();
+        if (!idUser) return;
+
         const normCode = idUser.toUpperCase();
-        const nama = String(row.nama || idUser || "Tanpa Nama").trim();
-        const kelasJabatan = String(row.kelasJabatan || row.kelas || "").trim();
-        const jamMasuk = String(row.jamMasuk || "").trim();
-        const jamPulang = String(row.jamPulang || "").trim();
-        const status = String(row.status || "Hadir").trim();
-        const metode = String(row.metode || "").trim();
+        const mode = String(row.mode || "IN").trim().toUpperCase();
+        const metode = String(row.metode || "Multi-Scanner").trim();
+        const jamWib = formatIsoToWibHHMM(row.created_at) || "00:00";
+        const statusWa = String(row.wa_status || "").trim();
+        const statusGas = String(row.gsheet_status || "").trim();
 
-        if (idUser && nama && nama !== idUser) {
-          usersDirectoryMap[normCode] = { nama, kelas_jabatan: kelasJabatan };
-          cacheUpdated = true;
+        const profile = getCachedUserProfile(idUser);
+        const titleDisplay = formatUserDisplay(idUser, profile);
+
+        const keyUnique = row.id ? `sb_${row.id}` : `${normCode}_${mode}_${jamWib}`;
+        serverKeys.add(keyUnique);
+        serverCodeModes.add(`${normCode}_${mode}`);
+
+        const isBrandNew = !knownRowKeys.has(keyUnique);
+        if (isBrandNew) knownRowKeys.add(keyUnique);
+
+        const lateInfo = checkLateStatus(mode, jamWib);
+        const modeText = mode === "OUT" ? "Pulang" : (lateInfo.isLate ? "Masuk • Terlambat" : "Masuk • Hadir");
+
+        let syncInfo = "";
+        if (statusWa === "SENT" && statusGas === "SYNCED") {
+          syncInfo = " • WA & Sheet OK";
+        } else if (statusWa === "SENT") {
+          syncInfo = " • WA Terkirim";
+        } else if (statusGas === "SYNCED") {
+          syncInfo = " • Sheet Tersimpan";
+        } else if (statusWa || statusGas) {
+          syncInfo = ` • WA:${statusWa || "-"} / Sheet:${statusGas || "-"}`;
         }
 
-        if (jamMasuk && jamMasuk !== "-") {
-          const lateInfo = checkLateStatus("IN", jamMasuk, status, "", Boolean(row.isLate));
-          const keyIn = `${idUser}_IN_${jamMasuk}_${lateInfo.isLate ? "LATE" : "OK"}`;
-          serverKeys.add(keyIn);
-          serverCodeModes.add(`${normCode}_IN`);
-          const isBrandNew = !knownRowKeys.has(keyIn);
-          if (isBrandNew) knownRowKeys.add(keyIn);
-
-          updatedServerLogs.push({
-            id: keyIn,
-            rawCode: idUser,
-            mode: "IN",
-            sortTime: jamMasuk,
-            time: jamMasuk,
-            title: kelasJabatan ? `${nama} (${kelasJabatan})` : nama,
-            detail: `${lateInfo.isLate ? "Masuk • Terlambat" : `Masuk • ${status}`}${metode ? ' • ' + metode : ''}`,
-            ok: true,
-            statusLabel: lateInfo.isLate ? "TERLAMBAT" : "MASUK",
-            isNew: isBrandNew && !isInitialLoad
-          });
-        }
-
-        if (jamPulang && jamPulang !== "-") {
-          const keyOut = `${idUser}_OUT_${jamPulang}`;
-          serverKeys.add(keyOut);
-          serverCodeModes.add(`${normCode}_OUT`);
-          const isBrandNew = !knownRowKeys.has(keyOut);
-          if (isBrandNew) knownRowKeys.add(keyOut);
-
-          updatedServerLogs.push({
-            id: keyOut,
-            rawCode: idUser,
-            mode: "OUT",
-            sortTime: jamPulang,
-            time: jamPulang,
-            title: kelasJabatan ? `${nama} (${kelasJabatan})` : nama,
-            detail: `Pulang • Tercatat${metode ? ' • ' + metode : ''}`,
-            ok: true,
-            statusLabel: "PULANG",
-            isNew: isBrandNew && !isInitialLoad
-          });
-        }
+        updatedServerLogs.push({
+          id: keyUnique,
+          rawCode: idUser,
+          mode: mode,
+          sortTime: row.created_at || jamWib,
+          time: jamWib,
+          title: titleDisplay,
+          detail: `${modeText}${metode ? " • " + metode : ""}${syncInfo}`,
+          ok: true,
+          statusLabel: mode === "OUT" ? "PULANG" : (lateInfo.isLate ? "TERLAMBAT" : "MASUK"),
+          isNew: isBrandNew && !isInitialLoad
+        });
       });
-
-      if (cacheUpdated) persistUsersCache();
-
-      updatedServerLogs.sort((a, b) => String(b.sortTime).localeCompare(String(a.sortTime)));
 
       const pendingOptimistic = sessionLogs.filter(item => {
         if (!item.isOptimistic || syncQueue.length === 0) return false;
@@ -1779,7 +1775,7 @@
       document.getElementById("scanCounterBadge").textContent = `${sessionLogs.length} log`;
 
       if (sessionLogs.length === 0) {
-        container.innerHTML = `<div class="p-4 text-center text-slate-500">Belum ada data kehadiran hari ini di Spreadsheet.</div>`;
+        container.innerHTML = `<div class="p-4 text-center text-slate-500">Belum ada data kehadiran hari ini di Supabase.</div>`;
         return;
       }
 
