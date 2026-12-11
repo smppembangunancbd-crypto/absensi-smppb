@@ -156,27 +156,6 @@
               </div>
             </div>
 
-            <!-- Baris Tombol Uji Coba 2 Scanner Tanpa Fisik -->
-            <div class="bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-              <span class="font-bold text-slate-300 flex items-center gap-1.5">
-                <i class="fa-solid fa-flask-vial text-amber-400"></i> Uji Coba Tanpa Fisik:
-              </span>
-              <div class="flex flex-wrap items-center gap-1.5">
-                <button type="button" onclick="jalankkanUjiCobaBersamaanSerentak(true)" class="px-2.5 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 font-extrabold transition">
-                  <i class="fa-solid fa-bolt mr-1"></i>Bersamaan (0ms)
-                </button>
-                <button type="button" onclick="jalankkanUjiCobaDuaScanner(true)" class="px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-extrabold transition">
-                  <i class="fa-solid fa-vial mr-1"></i>Uji Aman (Dry-Run)
-                </button>
-                <button type="button" onclick="jalankkanUjiCobaDuaScanner(false)" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold transition">
-                  <i class="fa-solid fa-play mr-1"></i>Uji &amp; Kirim Log
-                </button>
-                <button type="button" onclick="resetKartuUjiScanner()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-bold transition">
-                  <i class="fa-solid fa-rotate-left mr-1"></i>Reset
-                </button>
-              </div>
-            </div>
-
             <!-- Panel Status Terpisah Scanner 1 & Scanner 2 -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <!-- Kartu Scanner 1 -->
@@ -399,7 +378,7 @@
     const NOTIF_DURATION_LATE_MS = 700;
     const NOTIF_DURATION_ERROR_MS = 900;
 
-    // Durasi pop-up khusus Mode Kamera HD
+    // Durasi pop-up khusus Mode Kamera HD (pas: jelas terbaca & tetap sigap)
     const CAMERA_NOTIF_DURATION_SUCCESS_MS = 1100;
     const CAMERA_NOTIF_DURATION_LATE_MS = 1300;
     const CAMERA_NOTIF_DURATION_ERROR_MS = 1500;
@@ -416,13 +395,6 @@
     let serialScanner2Reader = null;
     let serialScanner2KeepReading = false;
     let serialScanner2LineBuffer = "";
-
-    function sanitizeScanText(raw) {
-      return String(raw || "")
-        .replace(/undefined/gi, "")
-        .replace(/[^\x20-\x7E\r\n]/g, "")
-        .trim();
-    }
 
     function getWibNowParts() {
       const parts = new Intl.DateTimeFormat("en-GB", {
@@ -548,6 +520,7 @@
       if (preferredSlot === 1 || preferredSlot === 2) {
         return preferredSlot;
       }
+      // Jalur HID keyboard utama diarahkan ke Scanner 1, sedangkan Scanner 2 memakai jalur Web Serial terpisah
       return 1;
     }
 
@@ -565,7 +538,7 @@
 
       const state = scannerUnitState[unitNum];
       state.lastTs = Date.now();
-      if (params.rawCode) state.activeCode = sanitizeScanText(params.rawCode);
+      if (params.rawCode) state.activeCode = params.rawCode;
       if (params.incrementCount) {
         state.count += 1;
       }
@@ -574,10 +547,10 @@
         countEl.textContent = `${state.count} scan`;
       }
 
-      nameEl.textContent = sanitizeScanText(params.title) || "Terdeteksi";
-      subEl.textContent = sanitizeScanText(params.subtitle) || (unitNum === 2 ? "Jalur Terpisah • Web Serial API" : "Jalur Utama • HID Keyboard");
+      nameEl.textContent = params.title || "Terdeteksi";
+      subEl.textContent = params.subtitle || (unitNum === 2 ? "Jalur Terpisah • Web Serial API" : "Jalur Utama • HID Keyboard");
       if (params.timeText) {
-        timeEl.textContent = sanitizeScanText(params.timeText);
+        timeEl.textContent = params.timeText;
       }
 
       const status = params.status || "success";
@@ -585,12 +558,12 @@
         card.className = "bg-rose-950/50 border-2 border-rose-500/80 rounded-2xl p-3 space-y-2 transition-all shadow-lg shadow-rose-500/10";
         dot.className = "w-2.5 h-2.5 rounded-full bg-rose-400 animate-ping";
         badge.className = "text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300";
-        badge.textContent = sanitizeScanText(params.badgeText) || "DITOLAK";
+        badge.textContent = params.badgeText || "DITOLAK";
       } else if (status === "late") {
         card.className = "bg-amber-950/45 border-2 border-amber-500/80 rounded-2xl p-3 space-y-2 transition-all shadow-lg shadow-amber-500/10";
         dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping";
         badge.className = "text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300";
-        badge.textContent = sanitizeScanText(params.badgeText) || "TERLAMBAT";
+        badge.textContent = params.badgeText || "TERLAMBAT";
       } else {
         const isUnit2 = unitNum === 2;
         card.className = isUnit2
@@ -602,7 +575,7 @@
         badge.className = isUnit2
           ? "text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300"
           : "text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300";
-        badge.textContent = sanitizeScanText(params.badgeText) || "TERDETEKSI";
+        badge.textContent = params.badgeText || "TERDETEKSI";
       }
 
       if (state.resetTimer) clearTimeout(state.resetTimer);
@@ -715,7 +688,7 @@
               const { value, done } = await serialScanner2Reader.read();
               if (done) break;
               if (value) {
-                serialScanner2LineBuffer += sanitizeScanText(decoder.decode(value, { stream: true }));
+                serialScanner2LineBuffer += decoder.decode(value, { stream: true });
                 consumeSerialScanner2Buffer();
               }
             }
@@ -747,12 +720,11 @@
     }
 
     function consumeSerialScanner2Buffer() {
-      const sanitized = sanitizeScanText(serialScanner2LineBuffer);
-      const lines = sanitized.split(/[\r\n]+/);
+      const lines = serialScanner2LineBuffer.split(/[\r\n]+/);
       serialScanner2LineBuffer = lines.pop() || "";
 
       lines.forEach(rawLine => {
-        const cleaned = sanitizeScanText(rawLine);
+        const cleaned = String(rawLine || "").trim();
         if (!cleaned) return;
         processRawScannerPayload(cleaned, "Scanner 2 (Web Serial)", 2);
       });
@@ -944,33 +916,29 @@
     }
 
     function getCachedUserProfile(code) {
-      const key = sanitizeScanText(code).toUpperCase();
+      const key = String(code || "").trim().toUpperCase();
       return usersDirectoryMap[key] || null;
     }
 
     function saveCachedUserProfile(code, nama, kelasJabatan, role = "") {
-      const key = sanitizeScanText(code).toUpperCase();
-      const cleanNama = sanitizeScanText(nama);
-      if (!key || !cleanNama) return;
+      const key = String(code || "").trim().toUpperCase();
+      if (!key || !nama) return;
       const resolvedRole = detectRoleFromFields(key, role, kelasJabatan);
       usersDirectoryMap[key] = {
-        nama: cleanNama,
-        kelas_jabatan: sanitizeScanText(kelasJabatan),
+        nama: String(nama).trim(),
+        kelas_jabatan: String(kelasJabatan || "").trim(),
         role: resolvedRole
       };
       persistUsersCache();
     }
 
     function formatUserDisplay(code, profile) {
-      const cleanCode = sanitizeScanText(code);
       if (profile && profile.nama) {
-        const cleanNama = sanitizeScanText(profile.nama);
-        const cleanKelas = sanitizeScanText(profile.kelas_jabatan);
-        return cleanKelas
-          ? `${cleanNama} (${cleanKelas})`
-          : cleanNama;
+        return profile.kelas_jabatan
+          ? `${profile.nama} (${profile.kelas_jabatan})`
+          : profile.nama;
       }
-      return `ID: ${cleanCode}`;
+      return `ID: ${code}`;
     }
 
     async function syncUsersDirectoryFromSupabase() {
@@ -1204,14 +1172,14 @@
 
     function updateHwSourceLabel(text) {
       const el = document.getElementById("lastHwSource");
-      if (el) el.textContent = sanitizeScanText(text);
+      if (el) el.textContent = text;
     }
 
     function extractScannedCodes(rawText) {
-      const cleaned = sanitizeScanText(rawText).replace(/[\r\n\t]+/g, " ").trim();
+      const cleaned = String(rawText || "").replace(/[\r\n\t]+/g, " ").trim();
       if (!cleaned) return [];
 
-      const tokens = cleaned.split(/[\s,;|]+/).map(t => sanitizeScanText(t)).filter(Boolean);
+      const tokens = cleaned.split(/[\s,;|]+/).map(t => t.trim()).filter(Boolean);
       const results = [];
       const hasDirectory = Object.keys(usersDirectoryMap).length > 0;
 
@@ -1223,6 +1191,7 @@
         }
 
         if (hasDirectory && /^\d{9}$/.test(token)) {
+          // Hindari kode angka 9 digit yang tidak terdaftar (mis. hasil selang-seling seperti 252526260)
           continue;
         }
 
@@ -1266,7 +1235,7 @@
         clearTimeout(hwFlushTimer);
         hwFlushTimer = null;
       }
-      const raw = sanitizeScanText(hwScanBuffer);
+      const raw = hwScanBuffer;
       hwScanBuffer = "";
       hwLastKeyTime = 0;
 
@@ -1276,7 +1245,7 @@
     }
 
     function isExactRegisteredCode(val) {
-      const clean = sanitizeScanText(val).toUpperCase();
+      const clean = String(val || "").trim().toUpperCase();
       if (clean.length < 4) return false;
       if (!usersDirectoryMap[clean]) return false;
       const hasLongerPrefixMatch = Object.keys(usersDirectoryMap).some(
@@ -1304,19 +1273,13 @@
           }
         });
 
-        multiInput.addEventListener("paste", function() {
-          setTimeout(() => {
-            multiInput.value = sanitizeScanText(multiInput.value);
-          }, 0);
-        });
-
         multiInput.addEventListener("keydown", function(e) {
           if (inputAutoSubmitTimer) {
             clearTimeout(inputAutoSubmitTimer);
             inputAutoSubmitTimer = null;
           }
           if (e.key === "Enter" || e.key === "Tab") {
-            const val = sanitizeScanText(multiInput.value);
+            const val = multiInput.value.trim();
             multiInput.value = "";
             hwScanBuffer = "";
             if (val.length >= 3) {
@@ -1328,32 +1291,28 @@
 
         multiInput.addEventListener("input", function() {
           if (inputAutoSubmitTimer) clearTimeout(inputAutoSubmitTimer);
-          const cleanedVal = sanitizeScanText(multiInput.value);
-          if (multiInput.value !== cleanedVal) {
-            multiInput.value = cleanedVal;
-          }
-
           const now = Date.now();
           const gap = now - inputLastTypedTs;
           inputLastTypedTs = now;
 
-          if (cleanedVal.length < 3) return;
+          const currentVal = multiInput.value.trim();
+          if (currentVal.length < 3) return;
 
-          const detected = extractScannedCodes(cleanedVal);
+          const detected = extractScannedCodes(currentVal);
           if (detected.length >= 2) {
             multiInput.value = "";
-            processRawScannerPayload(cleanedVal, "Scanner 1 (HID)", 1);
+            processRawScannerPayload(currentVal, "Scanner 1 (HID)", 1);
             return;
           }
 
-          if (isExactRegisteredCode(cleanedVal)) {
+          if (isExactRegisteredCode(currentVal)) {
             multiInput.value = "";
-            processRawScannerPayload(cleanedVal, "Scanner 1 (HID)", 1);
+            processRawScannerPayload(currentVal, "Scanner 1 (HID)", 1);
             return;
           }
 
           inputAutoSubmitTimer = setTimeout(function() {
-            const val = sanitizeScanText(multiInput.value);
+            const val = multiInput.value.trim();
             if (val.length >= 4 && gap <= 95) {
               multiInput.value = "";
               processRawScannerPayload(val, "Scanner 1 (HID)", 1);
@@ -1399,10 +1358,8 @@
           return;
         }
 
-        if (e.key && e.key.length === 1 && e.key !== "Unidentified") {
-          const cleanChar = sanitizeScanText(e.key);
-          if (!cleanChar) return;
-          hwScanBuffer += cleanChar;
+        if (e.key.length === 1) {
+          hwScanBuffer += e.key;
           hwLastKeyTime = now;
 
           if (isExactRegisteredCode(hwScanBuffer)) {
@@ -1420,153 +1377,6 @@
           }, SCANNER_AUTO_FLUSH_MS);
         }
       });
-    }
-
-    function ambilSampelKodeUji() {
-      const keys = Object.keys(usersDirectoryMap || {}).map(k => sanitizeScanText(k)).filter(Boolean);
-      if (keys.length >= 2) {
-        return [keys[0], keys[1]];
-      }
-      if (keys.length === 1) {
-        return [keys[0], "252601099"];
-      }
-      return ["252601002", "252601003"];
-    }
-
-    async function jalankkanUjiCobaBersamaanSerentak(dryRun = true) {
-      unlockScannerAudio();
-      const [kode1Raw, kode2Raw] = ambilSampelKodeUji();
-      const kode1 = sanitizeScanText(kode1Raw) || "252601002";
-      const kode2 = sanitizeScanText(kode2Raw) || "252601003";
-
-      const originalSubmit = window.submitScanEntry;
-      const tMulai = performance.now();
-
-      if (dryRun) {
-        window.submitScanEntry = function(code, sourceLabel, scannerSlot) {
-          const bersih = sanitizeScanText(code);
-          if (!bersih) return;
-          const wib = getWibNowParts();
-          const jam = `${wib.hour}:${wib.minute}:${wib.second}`;
-          const profile = getCachedUserProfile(bersih);
-          const nama = profile && profile.nama ? sanitizeScanText(profile.nama) : `ID: ${bersih}`;
-          const deltaMs = Math.round(performance.now() - tMulai);
-          const sub = profile && profile.kelas_jabatan
-            ? `${sanitizeScanText(profile.kelas_jabatan)} • +${deltaMs}ms`
-            : `Bersamaan +${deltaMs}ms • ${bersih}`;
-
-          if (scannerSlot === 1 || scannerSlot === 2) {
-            updateScannerUnitCard(scannerSlot, {
-              rawCode: bersih,
-              status: "success",
-              badgeText: `0ms (${deltaMs}ms)`,
-              title: nama,
-              subtitle: sub,
-              timeText: jam,
-              incrementCount: true
-            });
-          }
-          showResult("success", "BERSAMAAN (0ms)", `${nama} & ID ${kode2}`, "Scanner 1 (HID) dan Scanner 2 (Web Serial) dipicu serentak.");
-        };
-      }
-
-      // Picu Scanner 1 (HID) dan Scanner 2 (Web Serial) serentak dalam Promise.all
-      await Promise.all([
-        Promise.resolve().then(() => {
-          processRawScannerPayload(`${kode1}\n`, "Scanner 1 (HID)", 1);
-        }),
-        Promise.resolve().then(() => {
-          serialScanner2LineBuffer = sanitizeScanText(serialScanner2LineBuffer) + `${kode2}\r\n`;
-          consumeSerialScanner2Buffer();
-        })
-      ]);
-
-      if (dryRun) {
-        setTimeout(() => {
-          window.submitScanEntry = originalSubmit;
-          keepScannerInputFocused();
-        }, 200);
-      } else {
-        keepScannerInputFocused();
-      }
-    }
-
-    function jalankkanUjiCobaDuaScanner(dryRun = true) {
-      unlockScannerAudio();
-      const [kode1Raw, kode2Raw] = ambilSampelKodeUji();
-      const kode1 = sanitizeScanText(kode1Raw) || "252601002";
-      const kode2 = sanitizeScanText(kode2Raw) || "252601003";
-
-      const originalSubmit = window.submitScanEntry;
-
-      if (dryRun) {
-        window.submitScanEntry = function(code, sourceLabel, scannerSlot) {
-          const bersih = sanitizeScanText(code);
-          if (!bersih) return;
-          const wib = getWibNowParts();
-          const jam = `${wib.hour}:${wib.minute}:${wib.second}`;
-          const profile = getCachedUserProfile(bersih);
-          const nama = profile && profile.nama ? sanitizeScanText(profile.nama) : `ID: ${bersih}`;
-          const sub = profile && profile.kelas_jabatan
-            ? `${sanitizeScanText(profile.kelas_jabatan)} • ${bersih}`
-            : `Dry-Run • ${bersih}`;
-
-          if (scannerSlot === 1 || scannerSlot === 2) {
-            updateScannerUnitCard(scannerSlot, {
-              rawCode: bersih,
-              status: "success",
-              badgeText: "DRY-RUN",
-              title: nama,
-              subtitle: sub,
-              timeText: jam,
-              incrementCount: true
-            });
-          }
-          showResult("success", "UJI AMAN (DRY-RUN)", `${nama} & ID ${kode2}`, "Simulasi 2 scanner terpisah tanpa menulis ke database.");
-        };
-      }
-
-      processRawScannerPayload(`${kode1}\n`, "Scanner 1 (HID)", 1);
-
-      setTimeout(() => {
-        const separuh = Math.ceil(kode2.length / 2);
-        serialScanner2LineBuffer = sanitizeScanText(serialScanner2LineBuffer) + kode2.slice(0, separuh);
-        consumeSerialScanner2Buffer();
-
-        setTimeout(() => {
-          serialScanner2LineBuffer = sanitizeScanText(serialScanner2LineBuffer) + `${kode2.slice(separuh)}\r\n`;
-          consumeSerialScanner2Buffer();
-
-          if (dryRun) {
-            setTimeout(() => {
-              window.submitScanEntry = originalSubmit;
-              keepScannerInputFocused();
-            }, 200);
-          } else {
-            keepScannerInputFocused();
-          }
-        }, 10);
-      }, 10);
-    }
-
-    function resetKartuUjiScanner() {
-      serialScanner2LineBuffer = "";
-      hwScanBuffer = "";
-      [1, 2].forEach(slot => {
-        scannerUnitState[slot].count = 0;
-        scannerUnitState[slot].activeCode = "";
-        const countEl = document.getElementById(`scannerCount${slot}`);
-        const nameEl = document.getElementById(`scannerName${slot}`);
-        const timeEl = document.getElementById(`scannerTime${slot}`);
-        if (countEl) countEl.textContent = "0 scan";
-        if (nameEl) {
-          nameEl.textContent = slot === 2
-            ? (serialScanner2Port ? "Siap menerima scan port serial..." : "Port COM belum terhubung")
-            : "Menunggu pindaian...";
-        }
-        if (timeEl) timeEl.textContent = "--:--:--";
-      });
-      keepScannerInputFocused();
     }
 
     function getTodayDateKey() {
@@ -1589,13 +1399,13 @@
     }
 
     function hasAttendedToday(code, mode) {
-      const normalizedCode = sanitizeScanText(code).toUpperCase();
+      const normalizedCode = String(code || "").trim().toUpperCase();
       const records = getDailyAttendanceRecord();
       return Boolean(records[normalizedCode] && records[normalizedCode][mode]);
     }
 
     function markAttendedToday(code, mode, infoText) {
-      const normalizedCode = sanitizeScanText(code).toUpperCase();
+      const normalizedCode = String(code || "").trim().toUpperCase();
       const records = getDailyAttendanceRecord();
       if (!records[normalizedCode]) records[normalizedCode] = {};
       const p = getWibNowParts();
@@ -1721,7 +1531,7 @@
     }
 
     function getEffectiveScheduleForUser(code, userProfile = null) {
-      const normCode = sanitizeScanText(code).toUpperCase();
+      const normCode = String(code || "").trim().toUpperCase();
       const isKepsek = isKepsekProfile(normCode, userProfile);
       const isGuru = isGuruProfile(normCode, userProfile);
       const baseGuru = todayGuruScheduleConfig || buildDefaultGuruSchedule();
@@ -2213,7 +2023,7 @@
     }
 
     function handleDetectedCode(rawCode, sourceLabel = "Kamera HD") {
-      const code = sanitizeScanText(rawCode);
+      const code = String(rawCode || "").trim();
       if (!code) return;
 
       const now = Date.now();
@@ -2229,7 +2039,7 @@
     function handleManualInput(e) {
       e.preventDefault();
       const inp = document.getElementById("manualCodeInput");
-      const code = sanitizeScanText(inp.value);
+      const code = inp.value.trim();
       if (!code) return;
       inp.value = "";
       submitScanEntry(code, "Input Manual", 0);
@@ -2238,7 +2048,7 @@
     function handleMultiScannerInput(e) {
       e.preventDefault();
       const inp = document.getElementById("multiScannerInput");
-      const raw = sanitizeScanText(inp.value);
+      const raw = inp.value.trim();
       if (!raw) return;
       inp.value = "";
       processRawScannerPayload(raw, "Scanner 1 (HID)", 1);
@@ -2257,7 +2067,7 @@
     }
 
     function submitScanEntry(code, sourceLabel = "Scanner 1 (HID)", scannerSlot = 0) {
-      const cleanCode = sanitizeScanText(code);
+      const cleanCode = String(code || "").trim();
       if (!cleanCode) return;
 
       const normCode = cleanCode.toUpperCase();
@@ -2282,10 +2092,10 @@
       const alasanPulangAwal = isPulangAwalToday ? activeSchedule.alasanPulangAwal : "";
       const modeLabel = scanMode === "IN" ? "MASUK" : (isPulangAwalToday ? "PULANG AWAL" : "PULANG");
 
-      const displayNameMain = cachedProfile && cachedProfile.nama ? sanitizeScanText(cachedProfile.nama) : `ID: ${cleanCode}`;
+      const displayNameMain = cachedProfile && cachedProfile.nama ? cachedProfile.nama : `ID: ${cleanCode}`;
       const roleTag = activeSchedule.isKepsek ? "KEPALA SEKOLAH" : (isGuru ? "GURU/TENDIK" : "SISWA");
       const displaySubInfo = cachedProfile && cachedProfile.kelas_jabatan
-        ? `${sanitizeScanText(cachedProfile.kelas_jabatan)} • ${cleanCode}`
+        ? `${cachedProfile.kelas_jabatan} • ${cleanCode}`
         : `${roleTag} • ${cleanCode}`;
       const displayTitleFull = formatUserDisplay(cleanCode, cachedProfile);
 
@@ -2482,10 +2292,10 @@
                 if (scannerUnitState[slotNum].activeCode === job.code && effectiveProfile && effectiveProfile.nama) {
                   const nEl = document.getElementById(`scannerName${slotNum}`);
                   const sEl = document.getElementById(`scannerSub${slotNum}`);
-                  if (nEl) nEl.textContent = sanitizeScanText(effectiveProfile.nama);
+                  if (nEl) nEl.textContent = effectiveProfile.nama;
                   if (sEl) {
                     sEl.textContent = effectiveProfile.kelas_jabatan
-                      ? `${sanitizeScanText(effectiveProfile.kelas_jabatan)} • ${job.code}`
+                      ? `${effectiveProfile.kelas_jabatan} • ${job.code}`
                       : job.code;
                   }
                 }
@@ -2520,10 +2330,10 @@
               if (activeNotifCode === job.code && effectiveProfile && effectiveProfile.nama) {
                 const nameEl = document.getElementById("notifName");
                 const subEl = document.getElementById("notifSubInfo");
-                if (nameEl) nameEl.textContent = sanitizeScanText(effectiveProfile.nama);
+                if (nameEl) nameEl.textContent = effectiveProfile.nama;
                 if (subEl) {
                   subEl.textContent = effectiveProfile.kelas_jabatan
-                    ? `${sanitizeScanText(effectiveProfile.kelas_jabatan)} • ${job.code}`
+                    ? `${effectiveProfile.kelas_jabatan} • ${job.code}`
                     : `ID: ${job.code}`;
                   subEl.classList.remove("hidden");
                 }
@@ -2594,14 +2404,14 @@
       const detailEl = document.getElementById("notifDetail");
       const lateNoteEl = document.getElementById("notifLateNote");
 
-      activeNotifCode = sanitizeScanText(rawCode);
+      activeNotifCode = rawCode;
       const isLate = Boolean(lateInfo && lateInfo.isLate) || String(detailText).toLowerCase().includes("terlambat");
-      nameEl.textContent = sanitizeScanText(namaUser);
-      detailEl.textContent = sanitizeScanText(detailText);
+      nameEl.textContent = namaUser;
+      detailEl.textContent = detailText;
 
       if (subEl) {
         if (subInfoText) {
-          subEl.textContent = sanitizeScanText(subInfoText);
+          subEl.textContent = subInfoText;
           subEl.classList.remove("hidden");
         } else {
           subEl.textContent = "";
@@ -2662,14 +2472,14 @@
       const subEl = document.getElementById("notifSubInfo");
       const lateNoteEl = document.getElementById("notifLateNote");
 
-      activeNotifCode = sanitizeScanText(rawCode);
+      activeNotifCode = rawCode;
       if (lateNoteEl) {
         lateNoteEl.textContent = "";
         lateNoteEl.classList.add("hidden");
       }
       if (subEl) {
         if (rawCode && !displayTitle.includes(rawCode)) {
-          subEl.textContent = `ID: ${sanitizeScanText(rawCode)}`;
+          subEl.textContent = `ID: ${rawCode}`;
           subEl.classList.remove("hidden");
         } else {
           subEl.textContent = "";
@@ -2682,8 +2492,8 @@
       icon.className = "fa-solid fa-xmark";
       badge.className = "inline-block px-3 py-0.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-rose-500/20 text-rose-300";
       badge.textContent = "ABSENSI GAGAL";
-      document.getElementById("notifName").textContent = sanitizeScanText(displayTitle);
-      document.getElementById("notifDetail").textContent = sanitizeScanText(errorMsg);
+      document.getElementById("notifName").textContent = displayTitle;
+      document.getElementById("notifDetail").textContent = errorMsg;
 
       overlay.classList.remove("hidden");
       overlay.classList.add("flex");
@@ -2714,10 +2524,10 @@
       const card = document.getElementById("resultCard");
       const icon = document.getElementById("resultIcon");
       const badge = document.getElementById("resultBadge");
-      if (card && rawCode) card.dataset.activeCode = sanitizeScanText(rawCode);
-      document.getElementById("resultTitle").textContent = sanitizeScanText(titleText);
-      document.getElementById("resultDesc").textContent = sanitizeScanText(descText);
-      badge.textContent = sanitizeScanText(badgeText);
+      if (card && rawCode) card.dataset.activeCode = rawCode;
+      document.getElementById("resultTitle").textContent = titleText;
+      document.getElementById("resultDesc").textContent = descText;
+      badge.textContent = badgeText;
 
       if (type === "late") {
         card.className = "bg-amber-950/60 rounded-2xl border border-amber-500/60 p-3.5 transition-all";
@@ -2854,7 +2664,7 @@
 
       const freshRecords = {};
       scanRows.forEach(row => {
-        const idUser = sanitizeScanText(row.id_user).toUpperCase();
+        const idUser = String(row.id_user || "").trim().toUpperCase();
         const mode = String(row.mode || "IN").trim().toUpperCase();
         if (!idUser || (mode !== "IN" && mode !== "OUT")) return;
 
@@ -2880,12 +2690,12 @@
       let rejectedCount = 0;
 
       scanRows.forEach(row => {
-        const idUser = sanitizeScanText(row.id_user);
+        const idUser = String(row.id_user || "").trim();
         if (!idUser) return;
 
         const normCode = idUser.toUpperCase();
         const mode = String(row.mode || "IN").trim().toUpperCase();
-        const metode = sanitizeScanText(row.metode) || "Scanner 1 (HID)";
+        const metode = String(row.metode || "Scanner 1 (HID)").trim();
         const jamWib = formatIsoToWibHHMM(row.created_at) || "00:00";
         const statusWa = String(row.wa_status || "").trim();
         const statusGas = String(row.gsheet_status || "").trim();
@@ -2896,7 +2706,7 @@
 
         const profile = getCachedUserProfile(idUser);
         const isKepsekRow = isKepsekProfile(idUser, profile);
-        const alasan = isKepsekRow ? "" : sanitizeScanText(row.alasan);
+        const alasan = isKepsekRow ? "" : String(row.alasan || "").trim();
         const titleDisplay = formatUserDisplay(idUser, profile);
 
         const keyUnique = row.id ? `sb_${row.id}` : `${normCode}_${mode}_${jamWib}`;
@@ -2942,7 +2752,7 @@
 
       const pendingOptimistic = sessionLogs.filter(item => {
         if (!item.isOptimistic || syncQueue.length === 0) return false;
-        const codeModeKey = `${sanitizeScanText(item.rawCode).toUpperCase()}_${item.mode}`;
+        const codeModeKey = `${String(item.rawCode || "").trim().toUpperCase()}_${item.mode}`;
         return !serverCodeModes.has(codeModeKey);
       });
 
@@ -2993,7 +2803,7 @@
     }
 
     function prependHistory(time, title, detail, ok, logId, initialStatusLabel = "Menyimpan...", rawCode = "") {
-      const codeMatch = sanitizeScanText(rawCode) || String(title).replace("ID:", "").trim();
+      const codeMatch = rawCode || String(title).replace("ID:", "").trim();
       sessionLogs.unshift({
         id: logId,
         rawCode: codeMatch,
@@ -3001,8 +2811,8 @@
         isOptimistic: true,
         sortTime: time,
         time,
-        title: sanitizeScanText(title),
-        detail: sanitizeScanText(detail),
+        title,
+        detail,
         ok,
         statusLabel: initialStatusLabel,
         isNew: true
@@ -3014,8 +2824,8 @@
     function updateHistoryItem(logId, newTitle, newDetail, ok, customStatusLabel = "", keepOptimistic = false, shouldRefreshFeed = true) {
       const target = sessionLogs.find(item => item.id === logId);
       if (target) {
-        target.title = sanitizeScanText(newTitle);
-        target.detail = sanitizeScanText(newDetail);
+        target.title = newTitle;
+        target.detail = newDetail;
         target.ok = ok;
         target.isOptimistic = keepOptimistic;
         target.statusLabel = customStatusLabel || (ok ? (target.mode === "OUT" ? "PULANG" : "MASUK") : "Gagal");
