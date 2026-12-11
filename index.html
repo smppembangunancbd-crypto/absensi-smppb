@@ -1049,6 +1049,7 @@
 
       const generatedOtp = generateSixDigitOtp();
       const expiresAt = Date.now() + OTP_VALID_DURATION_MS;
+      const otpMessage = `Kode OTP Reset Password Scanner Absensi SMP Pembangunan: *${generatedOtp}* (berlaku 5 menit). Jangan bagikan kode ini kepada siapa pun.`;
 
       try {
         const response = await fetch(EDGE_PROCESS_SCAN_URL, {
@@ -1060,10 +1061,11 @@
           },
           body: JSON.stringify({
             action: "request_admin_otp",
+            id_user: "ADMIN", // Menyertakan id_user agar tidak ditolak validasi payload Edge Function
             username: usernameVal,
             otp: generatedOtp,
             expires_in_minutes: 5,
-            message: `Kode OTP Reset Password Scanner Absensi SMP Pembangunan: *${generatedOtp}* (berlaku 5 menit). Jangan bagikan kode ini kepada siapa pun.`
+            message: otpMessage
           })
         });
 
@@ -1114,7 +1116,7 @@
         isSendingAdminOtp = false;
       }
     }
-
+    
     function togglePasswordField(inputId, iconId) {
       const inp = document.getElementById(inputId);
       const icon = document.getElementById(iconId);
