@@ -685,14 +685,68 @@
   </div>
 
   <script>
-    // Konfigurasi Login & Reset Password
+    // Konfigurasi Login, Reset Password & Auto-Logout saat Browser Ditutup
     const AUTH_USER = "administrator";
     const DEFAULT_AUTH_PASS = "Smppb@1990";
     const ADMIN_RECOVERY_KEY = "SMPPB-ADMIN-2026";
     const AUTH_PASS_STORAGE_KEY = "smp_pembangunan_scanner_pass_v1";
     const AUTH_SESSION_KEY = "smp_pembangunan_scanner_auth_v1";
+    const AUTH_HEARTBEAT_KEY = "smp_pembangunan_scanner_heartbeat_v1";
+    const SESSION_CLOSE_GRACE_MS = 6000; // Toleransi reload halaman (6 detik); tutup browser melebihi ini otomatis logout
+
     let isAuthenticated = false;
     let isAppBootstrapped = false;
+    let sessionHeartbeatTimer = null;
+
+    function startSessionHeartbeat() {
+      stopSessionHeartbeat();
+      try {
+        localStorage.setItem(AUTH_HEARTBEAT_KEY, String(Date.now()));
+      } catch (e) {}
+      sessionHeartbeatTimer = setInterval(() => {
+        if (!isAuthenticated) return;
+        try {
+          localStorage.setItem(AUTH_HEARTBEAT_KEY, String(Date.now()));
+        } catch (e) {}
+      }, 2000);
+    }
+
+    function stopSessionHeartbeat() {
+      if (sessionHeartbeatTimer) {
+        clearInterval(sessionHeartbeatTimer);
+        sessionHeartbeatTimer = null;
+      }
+    }
+
+    function clearAuthSessionStorage() {
+      stopSessionHeartbeat();
+      try {
+        sessionStorage.removeItem(AUTH_SESSION_KEY);
+      } catch (e) {}
+      try {
+        localStorage.removeItem(AUTH_HEARTBEAT_KEY);
+      } catch (e) {}
+    }
+
+    // Otomatis hapus sesi login saat tab/browser HP atau komputer ditutup
+    window.addEventListener("pagehide", function () {
+      if (isAuthenticated) {
+        clearAuthSessionStorage();
+      }
+    });
+
+    window.addEventListener("beforeunload", function () {
+      if (isAuthenticated) {
+        clearAuthSessionStorage();
+      }
+    });
+
+    // Jika halaman dipulihkan dari bfcache (misal tombol Back atau membuka ulang browser di HP)
+    window.addEventListener("pageshow", function (event) {
+      if (event.persisted) {
+        handleLogout();
+      }
+    });
 
     function getActiveAuthPassword() {
       try {
@@ -788,6 +842,7 @@
         try {
           sessionStorage.setItem(AUTH_SESSION_KEY, "1");
         } catch (err) {}
+        startSessionHeartbeat();
         unlockAppInterface();
       } else {
         showAuthError("Username atau password tidak sesuai!");
@@ -901,6 +956,7 @@
         app.classList.remove("hidden");
         app.classList.add("flex");
       }
+      startSessionHeartbeat();
       if (!isAppBootstrapped) {
         isAppBootstrapped = true;
         bootstrapScannerApp();
@@ -911,9 +967,7 @@
 
     function handleLogout() {
       isAuthenticated = false;
-      try {
-        sessionStorage.removeItem(AUTH_SESSION_KEY);
-      } catch (err) {}
+      clearAuthSessionStorage();
       stopCamera();
       const gate = document.getElementById("loginGate");
       const app = document.getElementById("appContainer");
@@ -2473,13 +2527,19 @@
 
     document.addEventListener("DOMContentLoaded", () => {
       try {
-        if (sessionStorage.getItem(AUTH_SESSION_KEY) === "1") {
+        const hasSessionFlag = sessionStorage.getItem(AUTH_SESSION_KEY) === "1";
+        const lastHeartbeat = Number(localStorage.getItem(AUTH_HEARTBEAT_KEY) || "0");
+        const isFreshReload = hasSessionFlag && lastHeartbeat > 0 && (Date.now() - lastHeartbeat) <= SESSION_CLOSE_GRACE_MS;
+
+        if (isFreshReload) {
           isAuthenticated = true;
           unlockAppInterface();
           return;
         }
       } catch (err) {}
 
+      // Jika browser sebelumnya ditutup, bersihkan sesi & tampilkan halaman login
+      clearAuthSessionStorage();
       const userInp = document.getElementById("loginUsername");
       if (userInp) userInp.focus();
     });
@@ -3818,6 +3878,7 @@
 
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && isAuthenticated) {
+        startSessionHeartbeat();
         if (syncQueue.length > 0) processSyncQueue();
         fetchLiveAttendanceFeed(false);
         keepScannerInputFocused();
@@ -3826,6 +3887,7 @@
 
     window.addEventListener("focus", () => {
       if (!isAuthenticated) return;
+      startSessionHeartbeat();
       if (syncQueue.length > 0) processSyncQueue();
       fetchLiveAttendanceFeed(false);
       keepScannerInputFocused();
