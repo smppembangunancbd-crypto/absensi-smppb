@@ -124,7 +124,7 @@
     <!-- Tombol Mode Perangkat -->
     <div class="bg-slate-900 p-1.5 rounded-2xl border border-slate-800 grid grid-cols-2 gap-2">
       <button type="button" id="btnDeviceMultiScanner" onclick="setDeviceMode('MULTI_SCANNER')" class="py-2.5 px-3 rounded-xl font-extrabold text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition flex items-center justify-center gap-2">
-        <i class="fa-solid fa-barcode"></i> Mode 2 Scanner (Urutan USB)
+        <i class="fa-solid fa-barcode"></i> Mode 2 Scanner (Prefix S1- / S2-)
       </button>
       <button type="button" id="btnDeviceCamera" onclick="setDeviceMode('CAMERA')" class="py-2.5 px-3 rounded-xl font-extrabold text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-2">
         <i class="fa-solid fa-camera"></i> Mode Kamera HD
@@ -148,9 +148,9 @@
                 <div class="text-xs space-y-0.5">
                   <div class="flex items-center gap-2">
                     <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                    <p class="font-extrabold text-emerald-300">Urutan Colokan USB &amp; Status Koneksi</p>
+                    <p class="font-extrabold text-emerald-300">Pemisahan Jalur Prefix S1- &amp; S2-</p>
                   </div>
-                  <p class="text-slate-400 leading-relaxed">Colokkan <b>Scanner 1</b> lalu <b>Scanner 2</b>. Setelah izin USB diberikan 1x, status otomatis <b>KONEK</b> setiap kabel dicolok.</p>
+                  <p class="text-slate-400 leading-relaxed">Prefix <b>S1-</b> terkunci ke <b>Scanner 1</b> dan <b>S2-</b> terkunci ke <b>Scanner 2</b> secara otomatis.</p>
                 </div>
               </div>
               <div class="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -180,13 +180,13 @@
                   </div>
                 </div>
                 <div class="flex items-center justify-between gap-2 text-[10px] bg-slate-900/90 border border-slate-800/80 rounded-xl px-2.5 py-1.5">
-                  <span id="scannerDeviceName1" class="font-semibold text-slate-400 truncate"><i class="fa-solid fa-plug-circle-xmark mr-1 text-rose-400"></i>Colokkan USB ke-1</span>
+                  <span id="scannerDeviceName1" class="font-semibold text-slate-400 truncate"><i class="fa-solid fa-plug-circle-xmark mr-1 text-rose-400"></i>Jalur Prefix S1-</span>
                   <span id="scannerBadge1" class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">OFFLINE</span>
                 </div>
                 <div class="pt-0.5">
                   <p id="scannerName1" class="text-xs font-bold text-slate-200 truncate">Menunggu pindaian...</p>
                   <div class="flex items-center justify-between gap-2 mt-1 text-[11px] text-slate-400">
-                    <span id="scannerSub1" class="truncate">Colokan USB #1 • Jalur Utama</span>
+                    <span id="scannerSub1" class="truncate">Prefix S1- • Jalur Utama</span>
                     <span id="scannerTime1" class="font-mono text-[10px] text-slate-400 shrink-0">--:--:--</span>
                   </div>
                 </div>
@@ -207,13 +207,13 @@
                   </div>
                 </div>
                 <div class="flex items-center justify-between gap-2 text-[10px] bg-slate-900/90 border border-slate-800/80 rounded-xl px-2.5 py-1.5">
-                  <span id="scannerDeviceName2" class="font-semibold text-slate-400 truncate"><i class="fa-solid fa-plug-circle-xmark mr-1 text-rose-400"></i>Colokkan USB ke-2</span>
+                  <span id="scannerDeviceName2" class="font-semibold text-slate-400 truncate"><i class="fa-solid fa-plug-circle-xmark mr-1 text-rose-400"></i>Jalur Prefix S2-</span>
                   <span id="scannerBadge2" class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">OFFLINE</span>
                 </div>
                 <div class="pt-0.5">
                   <p id="scannerName2" class="text-xs font-bold text-slate-200 truncate">Menunggu pindaian...</p>
                   <div class="flex items-center justify-between gap-2 mt-1 text-[11px] text-slate-400">
-                    <span id="scannerSub2" class="truncate">Colokan USB #2 • Jalur Paralel</span>
+                    <span id="scannerSub2" class="truncate">Prefix S2- • Jalur Paralel</span>
                     <span id="scannerTime2" class="font-mono text-[10px] text-slate-400 shrink-0">--:--:--</span>
                   </div>
                 </div>
@@ -225,7 +225,7 @@
                 <span id="focusLockIndicator" class="inline-flex items-center gap-1.5 text-emerald-400 font-semibold">
                   <i class="fa-solid fa-crosshairs"></i> Kursor Terkunci Siap Scan
                 </span>
-                <span id="lastHwSource" class="font-mono text-[10px] text-slate-500">Siap 2 Scanner</span>
+                <span id="lastHwSource" class="font-mono text-[10px] text-slate-500">Siap Prefix S1- &amp; S2-</span>
               </div>
               <form onsubmit="handleMultiScannerInput(event)" class="flex gap-2">
                 <input type="text" id="multiScannerInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Scan NIS Siswa (9 digit) atau ID Guru/Tendik/Kepsek..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-800 border-2 border-emerald-500/40 text-white text-xs focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/40" />
@@ -366,7 +366,7 @@
       <div id="notifSlot1" onclick="event.stopPropagation(); hideNotifSlot(1)" class="hidden pointer-events-auto cursor-pointer bg-slate-900 border-2 border-emerald-500 rounded-3xl max-w-sm w-full p-5 text-center shadow-2xl space-y-2.5 transform transition-all duration-100 scale-100">
         <div class="flex items-center justify-between gap-2">
           <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-            <span class="w-2 h-2 rounded-full bg-emerald-400"></span> SCANNER 1 • USB #1
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span> SCANNER 1 • S1
           </span>
           <span id="notifBadge1" class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-500/20 text-emerald-300">
             ABSEN MASUK BERHASIL
@@ -387,7 +387,7 @@
       <div id="notifSlot2" onclick="event.stopPropagation(); hideNotifSlot(2)" class="hidden pointer-events-auto cursor-pointer bg-slate-900 border-2 border-cyan-400 rounded-3xl max-w-sm w-full p-5 text-center shadow-2xl space-y-2.5 transform transition-all duration-100 scale-100 sm:col-start-2">
         <div class="flex items-center justify-between gap-2">
           <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold tracking-wider bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
-            <span class="w-2 h-2 rounded-full bg-cyan-400"></span> SCANNER 2 • USB #2
+            <span class="w-2 h-2 rounded-full bg-cyan-400"></span> SCANNER 2 • S2
           </span>
           <span id="notifBadge2" class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-cyan-500/20 text-cyan-300">
             ABSEN MASUK BERHASIL
@@ -521,6 +521,17 @@
     const notifTimers = { 1: null, 2: null };
     const activeNotifCodes = { 1: "", 2: "" };
 
+    function stripScannerPrefix(rawValue) {
+      const val = String(rawValue || "").trim();
+      if (/^S1[-_:]/i.test(val)) {
+        return { slot: 1, code: val.replace(/^S1[-_:]/i, "").trim() };
+      }
+      if (/^S2[-_:]/i.test(val)) {
+        return { slot: 2, code: val.replace(/^S2[-_:]/i, "").trim() };
+      }
+      return { slot: 0, code: val };
+    }
+
     function getHidBaseHardwareId(dev) {
       const vid = (dev.vendorId || 0).toString(16).padStart(4, "0");
       const pid = (dev.productId || 0).toString(16).padStart(4, "0");
@@ -569,7 +580,7 @@
           : "text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
         connBadge.innerHTML = '<i class="fa-solid fa-circle-check mr-1"></i>KONEK';
         devNameEl.className = isUnit2 ? "font-bold text-cyan-300 truncate" : "font-bold text-emerald-300 truncate";
-        devNameEl.innerHTML = `<i class="fa-solid fa-usb mr-1"></i>${st.deviceLabel || `USB Scanner #${num}`}`;
+        devNameEl.innerHTML = `<i class="fa-solid fa-usb mr-1"></i>${st.deviceLabel || `Scanner #${num} (Prefix S${num}-)`}`;
         dot.className = isUnit2 ? "w-2.5 h-2.5 rounded-full bg-cyan-400" : "w-2.5 h-2.5 rounded-full bg-emerald-400";
         badge.className = isUnit2
           ? "text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 shrink-0"
@@ -580,7 +591,7 @@
         connBadge.innerHTML = '<i class="fa-solid fa-plug-circle-xmark mr-1"></i>DISKONEK';
         devNameEl.className = "font-semibold text-slate-400 truncate";
         const savedName = num === 1 ? savedUsbSlots.slot1Name : savedUsbSlots.slot2Name;
-        devNameEl.innerHTML = `<i class="fa-solid fa-plug-circle-xmark mr-1 text-rose-400"></i>${savedName ? `${savedName} (Terputus)` : `Colokkan USB ke-${num}`}`;
+        devNameEl.innerHTML = `<i class="fa-solid fa-plug-circle-xmark mr-1 text-rose-400"></i>${savedName ? `${savedName} (Terputus)` : `Jalur Prefix S${num}-`}`;
         dot.className = "w-2.5 h-2.5 rounded-full bg-rose-500";
         badge.className = "text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0";
         badge.textContent = "OFFLINE";
@@ -626,7 +637,6 @@
           }
         });
 
-        // Sembunyikan tombol izin jika sudah ada 2 perangkat diizinkan; ubah teks jika baru 1 perangkat
         const btnPair = document.getElementById("btnPairUsbAuto");
         if (btnPair) {
           btnPair.classList.toggle("hidden", uniquePhysicalDevices.length >= 2);
@@ -666,12 +676,12 @@
           if (targetSlot === 1) {
             slot1Online = true;
             scannerUnitState[1].connected = true;
-            scannerUnitState[1].deviceLabel = `${group.name} (USB #1)`;
+            scannerUnitState[1].deviceLabel = `${group.name} (Prefix S1-)`;
             group.devs.forEach(d => activeHidDevicesMap.set(d, 1));
           } else if (targetSlot === 2) {
             slot2Online = true;
             scannerUnitState[2].connected = true;
-            scannerUnitState[2].deviceLabel = `${group.name} (USB #2)`;
+            scannerUnitState[2].deviceLabel = `${group.name} (Prefix S2-)`;
             group.devs.forEach(d => activeHidDevicesMap.set(d, 2));
           }
         });
@@ -706,16 +716,13 @@
         return;
       }
 
-      // Langsung cek perangkat yang sudah pernah diizinkan tanpa perlu klik apa pun
       await refreshHidConnectionStates();
 
-      // Otomatis berubah jadi KONEK begitu kabel dicolok ke port USB
       navigator.hid.addEventListener("connect", async () => {
         await refreshHidConnectionStates();
         updateHwSourceLabel("Scanner USB Terhubung Otomatis (KONEK)");
       });
 
-      // Otomatis berubah jadi DISKONEK begitu kabel dicabut dari port USB
       navigator.hid.addEventListener("disconnect", async () => {
         await refreshHidConnectionStates();
         updateHwSourceLabel("Scanner USB Terputus (DISKONEK)");
@@ -740,7 +747,7 @@
         const tEl = document.getElementById(`scannerTime${num}`);
         if (cEl) cEl.textContent = "0";
         if (nEl) nEl.textContent = "Menunggu pindaian...";
-        if (sEl) sEl.textContent = num === 1 ? "Colokan USB #1 • Jalur Utama" : "Colokan USB #2 • Jalur Paralel";
+        if (sEl) sEl.textContent = num === 1 ? "Prefix S1- • Jalur Utama" : "Prefix S2- • Jalur Paralel";
         if (tEl) tEl.textContent = "--:--:--";
         renderScannerConnectionUI(num);
       });
@@ -752,7 +759,7 @@
       }
 
       refreshHidConnectionStates();
-      updateHwSourceLabel("Urutan Colokan USB Scanner 1 & 2 Direset");
+      updateHwSourceLabel("Urutan & Status Scanner 1 & 2 Direset");
       keepScannerInputFocused();
     }
 
@@ -862,7 +869,7 @@
       if (!state.connected) {
         state.connected = true;
         if (!state.deviceLabel) {
-          state.deviceLabel = `Scanner USB #${unitNum} (Aktif)`;
+          state.deviceLabel = `Scanner #${unitNum} (Prefix S${unitNum}-)`;
         }
         renderScannerConnectionUI(unitNum);
       }
@@ -877,7 +884,7 @@
       }
 
       nameEl.textContent = params.title || "Terdeteksi";
-      subEl.textContent = params.subtitle || `Colokan USB #${unitNum}`;
+      subEl.textContent = params.subtitle || `Prefix S${unitNum}-`;
       if (params.timeText) {
         timeEl.textContent = params.timeText;
       }
@@ -1085,12 +1092,14 @@
     }
 
     function getCachedUserProfile(code) {
-      const key = String(code || "").trim().toUpperCase();
+      const { code: cleanCode } = stripScannerPrefix(code);
+      const key = String(cleanCode || "").trim().toUpperCase();
       return usersDirectoryMap[key] || null;
     }
 
     function saveCachedUserProfile(code, nama, kelasJabatan, role = "") {
-      const key = String(code || "").trim().toUpperCase();
+      const { code: cleanCode } = stripScannerPrefix(code);
+      const key = String(cleanCode || "").trim().toUpperCase();
       if (!key || !nama) return;
       const resolvedRole = detectRoleFromFields(key, role, kelasJabatan);
       usersDirectoryMap[key] = {
@@ -1102,12 +1111,13 @@
     }
 
     function formatUserDisplay(code, profile) {
+      const { code: cleanCode } = stripScannerPrefix(code);
       if (profile && profile.nama) {
         return profile.kelas_jabatan
           ? `${profile.nama} (${profile.kelas_jabatan})`
           : profile.nama;
       }
-      return `ID: ${code}`;
+      return `ID: ${cleanCode}`;
     }
 
     async function syncUsersDirectoryFromSupabase() {
@@ -1349,20 +1359,24 @@
     function extractScannedCodes(rawText) {
       const cleaned = String(rawText || "").replace(/[\r\n\t]+/g, " ").trim();
       if (!cleaned) return [];
-      return cleaned.split(/[\s,;|]+/).map(t => t.trim()).filter(Boolean);
+      // Pisahkan otomatis jika 2 barcode menempel dalam 1 burst ketikan (misal "232410001S2-232410002")
+      const splitJoinedPrefixes = cleaned.replace(/(?<=[^\s])(?=(?:S1|S2)[-_:][A-Za-z0-9])/gi, " ");
+      return splitJoinedPrefixes.split(/[\s,;|]+/).map(t => t.trim()).filter(Boolean);
     }
 
     function processRawScannerPayload(rawText, sourceLabel = "Scanner USB/Wireless") {
       const codes = extractScannedCodes(rawText);
       if (codes.length === 0) return;
 
-      codes.forEach((singleCode, idx) => {
-        if (singleCode.length >= 2) {
-          const explicitSlot = codes.length > 1 ? ((idx % 2) + 1) : 0;
+      codes.forEach((rawToken, idx) => {
+        const parsed = stripScannerPrefix(rawToken);
+        const cleanToken = parsed.code;
+        if (cleanToken.length >= 2) {
+          const explicitSlot = parsed.slot || (codes.length > 1 ? ((idx % 2) + 1) : 0);
           const unitSlot = resolveScannerUnitSlot(explicitSlot);
           const label = `Scanner ${unitSlot}`;
-          updateHwSourceLabel(`${label} (USB #${unitSlot}) • ${singleCode}`);
-          submitScanEntry(singleCode, label, unitSlot);
+          updateHwSourceLabel(`${label} (S${unitSlot}) • ${cleanToken}`);
+          submitScanEntry(cleanToken, label, unitSlot);
         }
       });
     }
@@ -1382,7 +1396,11 @@
     }
 
     function isExactRegisteredCode(val) {
-      const clean = String(val || "").trim().toUpperCase();
+      const parsed = stripScannerPrefix(val);
+      // Jika user sedang mengetik prefix S1- atau S2- saja tanpa ID di belakangnya, tunggu lanjutan ID-nya
+      if (parsed.slot > 0 && parsed.code.length === 0) return false;
+
+      const clean = parsed.code.toUpperCase();
       if (clean.length < 3) return false;
       if (!usersDirectoryMap[clean]) return false;
       const hasLongerPrefixMatch = Object.keys(usersDirectoryMap).some(
@@ -1450,7 +1468,8 @@
 
           inputAutoSubmitTimer = setTimeout(function() {
             const val = multiInput.value.trim();
-            if (val.length >= 3 && gap <= 95) {
+            const parsed = stripScannerPrefix(val);
+            if (parsed.code.length >= 3 && gap <= 95) {
               multiInput.value = "";
               processRawScannerPayload(val, "Scanner (Auto)");
             }
@@ -1506,9 +1525,10 @@
 
           if (hwFlushTimer) clearTimeout(hwFlushTimer);
           hwFlushTimer = setTimeout(function() {
-            if (hwScanBuffer.trim().length >= 3) {
+            const parsed = stripScannerPrefix(hwScanBuffer);
+            if (parsed.code.length >= 3) {
               flushHardwareScannerBuffer("Scanner (Auto)");
-            } else {
+            } else if (parsed.slot === 0) {
               hwScanBuffer = "";
             }
           }, SCANNER_AUTO_FLUSH_MS);
@@ -2175,7 +2195,8 @@
     }
 
     function handleDetectedCode(rawCode, sourceLabel = "Kamera HD") {
-      const code = String(rawCode || "").trim();
+      const parsed = stripScannerPrefix(rawCode);
+      const code = parsed.code;
       if (!code) return;
 
       const now = Date.now();
@@ -2185,16 +2206,17 @@
 
       lastScannedCode = code;
       lastScannedTime = now;
-      submitScanEntry(code, sourceLabel, 0);
+      submitScanEntry(code, sourceLabel, parsed.slot || 0);
     }
 
     function handleManualInput(e) {
       e.preventDefault();
       const inp = document.getElementById("manualCodeInput");
-      const code = inp.value.trim();
-      if (!code) return;
+      const raw = inp.value.trim();
+      if (!raw) return;
       inp.value = "";
-      submitScanEntry(code, "Input Manual", 0);
+      const parsed = stripScannerPrefix(raw);
+      submitScanEntry(parsed.code, "Input Manual", parsed.slot || 0);
     }
 
     function handleMultiScannerInput(e) {
@@ -2241,11 +2263,13 @@
     }
 
     function submitScanEntry(code, sourceLabel = "Scanner USB/Wireless", scannerSlot = 0) {
-      const cleanCode = String(code || "").trim();
+      const parsed = stripScannerPrefix(code);
+      const cleanCode = parsed.code;
       if (!cleanCode) return;
 
-      const resolvedSlot = (scannerSlot === 1 || scannerSlot === 2)
-        ? scannerSlot
+      const explicitSlot = parsed.slot || scannerSlot;
+      const resolvedSlot = (explicitSlot === 1 || explicitSlot === 2)
+        ? explicitSlot
         : resolveScannerUnitSlot(0);
 
       hideNotifSlot(resolvedSlot);
