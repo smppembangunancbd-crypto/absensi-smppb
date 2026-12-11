@@ -37,24 +37,32 @@
 <body class="bg-slate-950 text-white min-h-screen flex flex-col justify-between">
 
   <!-- HALAMAN LOGIN (Tampil Pertama Sebelum Aplikasi Dibuka) -->
-  <div id="loginGate" class="fixed inset-0 z-[100] bg-slate-950 flex items-center justify-center p-4">
-    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5">
+  <div id="loginGate" class="fixed inset-0 z-[100] bg-slate-950 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5 my-auto">
       <div class="text-center space-y-2">
         <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-500 text-slate-950 flex items-center justify-center text-2xl font-extrabold shadow-lg shadow-emerald-500/20">
-          <i class="fa-solid fa-shield-halved"></i>
+          <i id="loginHeaderIcon" class="fa-solid fa-shield-halved"></i>
         </div>
         <div>
-          <h1 class="text-lg font-extrabold text-white tracking-tight">Login Scanner Absensi</h1>
-          <p class="text-xs text-emerald-400 font-semibold">SMP Pembangunan • Akses Terbatas Petugas</p>
+          <h1 id="loginHeaderTitle" class="text-lg font-extrabold text-white tracking-tight">Login Scanner Absensi</h1>
+          <p id="loginHeaderSubtitle" class="text-xs text-emerald-400 font-semibold">SMP Pembangunan • Akses Terbatas Petugas</p>
         </div>
       </div>
 
+      <!-- Alert Error -->
       <div id="loginErrorAlert" class="hidden bg-rose-500/15 border border-rose-500/40 rounded-2xl px-3.5 py-2.5 text-xs text-rose-200 flex items-center gap-2.5">
         <i class="fa-solid fa-circle-exclamation text-rose-400 shrink-0"></i>
         <span id="loginErrorText">Username atau password salah!</span>
       </div>
 
-      <form onsubmit="handleLoginSubmit(event)" class="space-y-3.5">
+      <!-- Alert Sukses -->
+      <div id="loginSuccessAlert" class="hidden bg-emerald-500/15 border border-emerald-500/40 rounded-2xl px-3.5 py-2.5 text-xs text-emerald-200 flex items-center gap-2.5">
+        <i class="fa-solid fa-circle-check text-emerald-400 shrink-0"></i>
+        <span id="loginSuccessText">Password berhasil diperbarui!</span>
+      </div>
+
+      <!-- FORM 1: LOGIN UTAMA -->
+      <form id="loginForm" onsubmit="handleLoginSubmit(event)" class="space-y-3.5">
         <div class="space-y-1.5">
           <label for="loginUsername" class="block text-xs font-bold text-slate-300">Username</label>
           <div class="relative">
@@ -73,7 +81,16 @@
         </div>
 
         <div class="space-y-1.5">
-          <label for="loginPassword" class="block text-xs font-bold text-slate-300">Password</label>
+          <div class="flex items-center justify-between">
+            <label for="loginPassword" class="block text-xs font-bold text-slate-300">Password</label>
+            <button
+              type="button"
+              onclick="switchAuthView('FORGOT')"
+              class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 transition"
+            >
+              Lupa Password?
+            </button>
+          </div>
           <div class="relative">
             <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 text-xs">
               <i class="fa-solid fa-lock"></i>
@@ -88,7 +105,7 @@
             />
             <button
               type="button"
-              onclick="toggleLoginPasswordVisibility()"
+              onclick="togglePasswordField('loginPassword', 'loginEyeIcon')"
               class="absolute inset-y-0 right-3 flex items-center text-slate-400 hover:text-slate-200 text-xs"
               title="Tampilkan / Sembunyikan Password"
             >
@@ -103,6 +120,117 @@
         >
           <i class="fa-solid fa-right-to-bracket"></i> Masuk ke Aplikasi Scanner
         </button>
+      </form>
+
+      <!-- FORM 2: LUPA PASSWORD / RESET PASSWORD -->
+      <form id="forgotPasswordForm" onsubmit="handleForgotPasswordSubmit(event)" class="hidden space-y-3.5">
+        <div class="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-3 text-[11px] text-amber-200 leading-relaxed">
+          <i class="fa-solid fa-key text-amber-400 mr-1"></i>
+          Masukkan <b>Username</b> dan <b>Kode Pemulihan Admin</b> sekolah untuk membuat password baru.
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="resetUsername" class="block text-xs font-bold text-slate-300">Username Akun</label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 text-xs">
+              <i class="fa-solid fa-user"></i>
+            </span>
+            <input
+              type="text"
+              id="resetUsername"
+              required
+              placeholder="Contoh: administrator"
+              class="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-500/30"
+            />
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="resetRecoveryKey" class="block text-xs font-bold text-slate-300">Kode Pemulihan Admin</label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 text-xs">
+              <i class="fa-solid fa-shield-halved"></i>
+            </span>
+            <input
+              type="password"
+              id="resetRecoveryKey"
+              required
+              placeholder="Masukkan kode pemulihan..."
+              class="w-full pl-9 pr-10 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-500/30"
+            />
+            <button
+              type="button"
+              onclick="togglePasswordField('resetRecoveryKey', 'recoveryEyeIcon')"
+              class="absolute inset-y-0 right-3 flex items-center text-slate-400 hover:text-slate-200 text-xs"
+            >
+              <i id="recoveryEyeIcon" class="fa-solid fa-eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="resetNewPassword" class="block text-xs font-bold text-slate-300">Password Baru</label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 text-xs">
+              <i class="fa-solid fa-lock"></i>
+            </span>
+            <input
+              type="password"
+              id="resetNewPassword"
+              required
+              minlength="6"
+              placeholder="Minimal 6 karakter..."
+              class="w-full pl-9 pr-10 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/30"
+            />
+            <button
+              type="button"
+              onclick="togglePasswordField('resetNewPassword', 'newPassEyeIcon')"
+              class="absolute inset-y-0 right-3 flex items-center text-slate-400 hover:text-slate-200 text-xs"
+            >
+              <i id="newPassEyeIcon" class="fa-solid fa-eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="resetConfirmPassword" class="block text-xs font-bold text-slate-300">Konfirmasi Password Baru</label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 text-xs">
+              <i class="fa-solid fa-check-double"></i>
+            </span>
+            <input
+              type="password"
+              id="resetConfirmPassword"
+              required
+              minlength="6"
+              placeholder="Ulangi password baru..."
+              class="w-full pl-9 pr-10 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/30"
+            />
+            <button
+              type="button"
+              onclick="togglePasswordField('resetConfirmPassword', 'confirmPassEyeIcon')"
+              class="absolute inset-y-0 right-3 flex items-center text-slate-400 hover:text-slate-200 text-xs"
+            >
+              <i id="confirmPassEyeIcon" class="fa-solid fa-eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="pt-1 space-y-2">
+          <button
+            type="submit"
+            class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-amber-500/20 transition flex items-center justify-center gap-2"
+          >
+            <i class="fa-solid fa-rotate"></i> Simpan Password Baru
+          </button>
+          <button
+            type="button"
+            onclick="switchAuthView('LOGIN')"
+            class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition flex items-center justify-center gap-1.5"
+          >
+            <i class="fa-solid fa-arrow-left"></i> Kembali ke Halaman Login
+          </button>
+        </div>
       </form>
 
       <p class="text-center text-[11px] text-slate-500">
@@ -137,7 +265,10 @@
             <i class="fa-solid fa-volume-high"></i>
           </button>
           <button type="button" onclick="toggleConfigModal()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5">
-            <i class="fa-solid fa-link"></i> URL GAS
+            <i class="fa-solid fa-link"></i> <span class="hidden sm:inline">URL GAS</span>
+          </button>
+          <button type="button" onclick="toggleChangePassModal()" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold" title="Ganti Password Login">
+            <i class="fa-solid fa-key"></i>
           </button>
           <button type="button" onclick="handleLogout()" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-bold flex items-center gap-1.5" title="Kunci / Keluar Sesi">
             <i class="fa-solid fa-right-from-bracket"></i> <span class="hidden sm:inline">Keluar</span>
@@ -453,7 +584,7 @@
       </div>
     </div>
 
-    <!-- Kartu Notifikasi Tunggal di Tengah khusus Mode Kamera HD (tanpa label SCANNER 1) -->
+    <!-- Kartu Notifikasi Tunggal di Tengah khusus Mode Kamera HD -->
     <div id="notifCameraCard" onclick="event.stopPropagation(); hideNotifCameraCard()" class="hidden bg-slate-900 border-2 border-emerald-500 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl space-y-2.5 transform transition-all duration-75 scale-100">
       <div id="notifCamIconCircle" class="w-16 h-16 mx-auto rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-3xl shadow-lg">
         <i id="notifCamIcon" class="fa-solid fa-check"></i>
@@ -465,6 +596,37 @@
       <p id="notifCamSubInfo" class="hidden text-xs font-bold text-emerald-300/90"></p>
       <p id="notifCamDetail" class="text-xs font-medium text-slate-300"></p>
       <p id="notifCamLateNote" class="hidden text-xs font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded-xl px-3 py-1.5"></p>
+    </div>
+  </div>
+
+  <!-- Modal Ganti Password (Saat Sudah Login) -->
+  <div id="changePassModal" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+      <div class="flex justify-between items-center pb-2 border-b border-slate-800">
+        <h3 class="font-extrabold text-sm text-white"><i class="fa-solid fa-key text-amber-400 mr-1.5"></i> Ganti Password Login</h3>
+        <button type="button" onclick="toggleChangePassModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+
+      <div id="changePassAlert" class="hidden rounded-xl px-3 py-2 text-xs"></div>
+
+      <form onsubmit="handleChangePasswordInApp(event)" class="space-y-3 text-xs">
+        <div class="space-y-1">
+          <label class="block font-bold text-slate-300">Password Lama</label>
+          <input type="password" id="oldPassInput" required placeholder="Masukkan password saat ini..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-amber-500" />
+        </div>
+        <div class="space-y-1">
+          <label class="block font-bold text-slate-300">Password Baru</label>
+          <input type="password" id="newPassInAppInput" required minlength="6" placeholder="Minimal 6 karakter..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <div class="space-y-1">
+          <label class="block font-bold text-slate-300">Ulangi Password Baru</label>
+          <input type="password" id="confirmPassInAppInput" required minlength="6" placeholder="Konfirmasi password baru..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="toggleChangePassModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">Update Password</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -523,51 +685,212 @@
   </div>
 
   <script>
-    // Konfigurasi Login
+    // Konfigurasi Login & Reset Password
     const AUTH_USER = "administrator";
-    const AUTH_PASS = "Smppb@1990";
+    const DEFAULT_AUTH_PASS = "Smppb@1990";
+    const ADMIN_RECOVERY_KEY = "SMPPB-ADMIN-2026";
+    const AUTH_PASS_STORAGE_KEY = "smp_pembangunan_scanner_pass_v1";
     const AUTH_SESSION_KEY = "smp_pembangunan_scanner_auth_v1";
     let isAuthenticated = false;
     let isAppBootstrapped = false;
 
-    function toggleLoginPasswordVisibility() {
-      const passEl = document.getElementById("loginPassword");
-      const eyeIcon = document.getElementById("loginEyeIcon");
-      if (!passEl || !eyeIcon) return;
-      if (passEl.type === "password") {
-        passEl.type = "text";
-        eyeIcon.className = "fa-solid fa-eye-slash";
+    function getActiveAuthPassword() {
+      try {
+        const saved = localStorage.getItem(AUTH_PASS_STORAGE_KEY);
+        if (saved && saved.length >= 6) return saved;
+      } catch (e) {}
+      return DEFAULT_AUTH_PASS;
+    }
+
+    function setActiveAuthPassword(newPass) {
+      try {
+        localStorage.setItem(AUTH_PASS_STORAGE_KEY, newPass);
+      } catch (e) {}
+    }
+
+    function togglePasswordField(inputId, iconId) {
+      const inp = document.getElementById(inputId);
+      const icon = document.getElementById(iconId);
+      if (!inp || !icon) return;
+      if (inp.type === "password") {
+        inp.type = "text";
+        icon.className = "fa-solid fa-eye-slash";
       } else {
-        passEl.type = "password";
-        eyeIcon.className = "fa-solid fa-eye";
+        inp.type = "password";
+        icon.className = "fa-solid fa-eye";
+      }
+    }
+
+    function hideAuthAlerts() {
+      const errAlert = document.getElementById("loginErrorAlert");
+      const okAlert = document.getElementById("loginSuccessAlert");
+      if (errAlert) errAlert.classList.add("hidden");
+      if (okAlert) okAlert.classList.add("hidden");
+    }
+
+    function showAuthError(msg) {
+      hideAuthAlerts();
+      const errAlert = document.getElementById("loginErrorAlert");
+      const errText = document.getElementById("loginErrorText");
+      if (errText) errText.textContent = msg;
+      if (errAlert) errAlert.classList.remove("hidden");
+    }
+
+    function showAuthSuccess(msg) {
+      hideAuthAlerts();
+      const okAlert = document.getElementById("loginSuccessAlert");
+      const okText = document.getElementById("loginSuccessText");
+      if (okText) okText.textContent = msg;
+      if (okAlert) okAlert.classList.remove("hidden");
+    }
+
+    function switchAuthView(view) {
+      hideAuthAlerts();
+      const loginForm = document.getElementById("loginForm");
+      const forgotForm = document.getElementById("forgotPasswordForm");
+      const titleEl = document.getElementById("loginHeaderTitle");
+      const subEl = document.getElementById("loginHeaderSubtitle");
+      const iconEl = document.getElementById("loginHeaderIcon");
+
+      if (view === "FORGOT") {
+        if (loginForm) loginForm.classList.add("hidden");
+        if (forgotForm) forgotForm.classList.remove("hidden");
+        if (titleEl) titleEl.textContent = "Reset Password Admin";
+        if (subEl) subEl.textContent = "Pemulihan Akses Scanner • SMP Pembangunan";
+        if (iconEl) iconEl.className = "fa-solid fa-key";
+        const currentUserVal = (document.getElementById("loginUsername")?.value || "").trim();
+        const resetUserInp = document.getElementById("resetUsername");
+        if (resetUserInp) {
+          resetUserInp.value = currentUserVal || AUTH_USER;
+          document.getElementById("resetRecoveryKey")?.focus();
+        }
+      } else {
+        if (forgotForm) forgotForm.classList.add("hidden");
+        if (loginForm) loginForm.classList.remove("hidden");
+        if (titleEl) titleEl.textContent = "Login Scanner Absensi";
+        if (subEl) subEl.textContent = "SMP Pembangunan • Akses Terbatas Petugas";
+        if (iconEl) iconEl.className = "fa-solid fa-shield-halved";
+        document.getElementById("loginPassword")?.focus();
       }
     }
 
     function handleLoginSubmit(e) {
       if (e) e.preventDefault();
+      hideAuthAlerts();
       const userInp = document.getElementById("loginUsername");
       const passInp = document.getElementById("loginPassword");
-      const errAlert = document.getElementById("loginErrorAlert");
-      const errText = document.getElementById("loginErrorText");
 
       const uVal = (userInp ? userInp.value : "").trim();
       const pVal = passInp ? passInp.value : "";
 
-      if (uVal === AUTH_USER && pVal === AUTH_PASS) {
+      if (uVal === AUTH_USER && pVal === getActiveAuthPassword()) {
         isAuthenticated = true;
         try {
           sessionStorage.setItem(AUTH_SESSION_KEY, "1");
         } catch (err) {}
-        if (errAlert) errAlert.classList.add("hidden");
         unlockAppInterface();
       } else {
-        if (errText) errText.textContent = "Username atau password tidak sesuai!";
-        if (errAlert) errAlert.classList.remove("hidden");
+        showAuthError("Username atau password tidak sesuai!");
         if (passInp) {
           passInp.value = "";
           passInp.focus();
         }
       }
+    }
+
+    function handleForgotPasswordSubmit(e) {
+      if (e) e.preventDefault();
+      const uVal = (document.getElementById("resetUsername")?.value || "").trim();
+      const keyVal = (document.getElementById("resetRecoveryKey")?.value || "").trim();
+      const newPass = document.getElementById("resetNewPassword")?.value || "";
+      const confirmPass = document.getElementById("resetConfirmPassword")?.value || "";
+
+      if (uVal !== AUTH_USER) {
+        showAuthError("Username tidak ditemukan!");
+        return;
+      }
+
+      if (keyVal !== ADMIN_RECOVERY_KEY) {
+        showAuthError("Kode Pemulihan Admin tidak valid!");
+        return;
+      }
+
+      if (newPass.length < 6) {
+        showAuthError("Password baru minimal 6 karakter!");
+        return;
+      }
+
+      if (newPass !== confirmPass) {
+        showAuthError("Konfirmasi password baru tidak cocok!");
+        return;
+      }
+
+      setActiveAuthPassword(newPass);
+
+      document.getElementById("resetRecoveryKey").value = "";
+      document.getElementById("resetNewPassword").value = "";
+      document.getElementById("resetConfirmPassword").value = "";
+      document.getElementById("loginUsername").value = AUTH_USER;
+      document.getElementById("loginPassword").value = "";
+
+      switchAuthView("LOGIN");
+      showAuthSuccess("Password berhasil diperbarui! Silakan login dengan password baru.");
+    }
+
+    function toggleChangePassModal() {
+      const modal = document.getElementById("changePassModal");
+      const alertBox = document.getElementById("changePassAlert");
+      if (!modal) return;
+
+      modal.classList.toggle("hidden");
+      modal.classList.toggle("flex");
+
+      if (!modal.classList.contains("hidden")) {
+        if (alertBox) alertBox.classList.add("hidden");
+        document.getElementById("oldPassInput").value = "";
+        document.getElementById("newPassInAppInput").value = "";
+        document.getElementById("confirmPassInAppInput").value = "";
+        document.getElementById("oldPassInput").focus();
+      } else {
+        keepScannerInputFocused();
+      }
+    }
+
+    function handleChangePasswordInApp(e) {
+      if (e) e.preventDefault();
+      const alertBox = document.getElementById("changePassAlert");
+      const oldPass = document.getElementById("oldPassInput").value;
+      const newPass = document.getElementById("newPassInAppInput").value;
+      const confirmPass = document.getElementById("confirmPassInAppInput").value;
+
+      function showModalMsg(isOk, text) {
+        if (!alertBox) return;
+        alertBox.className = isOk
+          ? "rounded-xl px-3 py-2 text-xs bg-emerald-500/15 border border-emerald-500/40 text-emerald-200"
+          : "rounded-xl px-3 py-2 text-xs bg-rose-500/15 border border-rose-500/40 text-rose-200";
+        alertBox.textContent = text;
+        alertBox.classList.remove("hidden");
+      }
+
+      if (oldPass !== getActiveAuthPassword()) {
+        showModalMsg(false, "Password lama tidak sesuai!");
+        return;
+      }
+      if (newPass.length < 6) {
+        showModalMsg(false, "Password baru minimal 6 karakter!");
+        return;
+      }
+      if (newPass !== confirmPass) {
+        showModalMsg(false, "Konfirmasi password baru tidak cocok!");
+        return;
+      }
+
+      setActiveAuthPassword(newPass);
+      showModalMsg(true, "Password berhasil diganti!");
+      setTimeout(() => {
+        toggleChangePassModal();
+        showResult("success", "PASSWORD DIPERBARUI", "Password Login Berhasil Diganti", "Gunakan password baru untuk sesi login berikutnya.");
+      }, 900);
     }
 
     function unlockAppInterface() {
@@ -601,6 +924,7 @@
         app.classList.remove("flex");
       }
       if (gate) gate.classList.remove("hidden");
+      switchAuthView("LOGIN");
       if (passInp) passInp.value = "";
       if (userInp) userInp.focus();
     }
@@ -1815,7 +2139,7 @@
     function keepScannerInputFocused() {
       if (!isAuthenticated) return;
       if (deviceMode !== "MULTI_SCANNER") return;
-      if (isModalOpen("configModal") || isModalOpen("serialPickerModal")) return;
+      if (isModalOpen("configModal") || isModalOpen("serialPickerModal") || isModalOpen("changePassModal")) return;
       const multiInp = document.getElementById("multiScannerInput");
       if (!multiInp) return;
       if (document.activeElement !== multiInp) {
@@ -1965,7 +2289,7 @@
       document.addEventListener("click", function(e) {
         if (!isAuthenticated) return;
         if (deviceMode !== "MULTI_SCANNER") return;
-        if (isModalOpen("configModal") || isModalOpen("serialPickerModal")) return;
+        if (isModalOpen("configModal") || isModalOpen("serialPickerModal") || isModalOpen("changePassModal")) return;
         const tag = e.target ? e.target.tagName.toLowerCase() : "";
         if (tag !== "input" && tag !== "select" && tag !== "textarea" && tag !== "button") {
           keepScannerInputFocused();
@@ -1975,7 +2299,7 @@
       if (multiInput) {
         multiInput.addEventListener("blur", function() {
           if (!isAuthenticated) return;
-          if (deviceMode === "MULTI_SCANNER" && !isModalOpen("configModal") && !isModalOpen("serialPickerModal")) {
+          if (deviceMode === "MULTI_SCANNER" && !isModalOpen("configModal") && !isModalOpen("serialPickerModal") && !isModalOpen("changePassModal")) {
             setTimeout(keepScannerInputFocused, 40);
           }
         });
@@ -2036,7 +2360,7 @@
       window.addEventListener("keydown", function(e) {
         if (!isAuthenticated) return;
         if (deviceMode !== "MULTI_SCANNER") return;
-        if (isModalOpen("configModal") || isModalOpen("serialPickerModal")) return;
+        if (isModalOpen("configModal") || isModalOpen("serialPickerModal") || isModalOpen("changePassModal")) return;
         if (e.ctrlKey || e.altKey || e.metaKey) return;
 
         const activeEl = document.activeElement;
@@ -3153,7 +3477,6 @@
       }, 4000);
     }
 
-    // Pop-up Notifikasi: 2 Slot Kiri/Kanan (2 Scanner) & Kartu Tunggal Tengah (Kamera HD)
     function syncOverlayVisibility() {
       const overlay = document.getElementById("notifOverlay");
       const dualGrid = document.getElementById("notifDualGrid");
