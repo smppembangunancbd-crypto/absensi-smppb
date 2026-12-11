@@ -143,14 +143,14 @@
                     <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
                     <p class="font-extrabold text-emerald-300">Mode 2 Scanner Terpisah (HID + Web Serial COM)</p>
                   </div>
-                  <p class="text-slate-400 leading-relaxed">Scanner 1 lewat jalur HID/keyboard dan Scanner 2 lewat Web Serial API sehingga scan bersamaan tidak saling menimpa.</p>
+                  <p class="text-slate-400 leading-relaxed">Atur peran Scanner 1 atau Scanner 2 pada perangkat serial agar pindaian bersamaan masuk ke slot yang tepat.</p>
                 </div>
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
                 <button type="button" id="btnConnectSerial2" onclick="openSerial2DevicePicker()" class="px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold text-[11px] flex items-center gap-1.5 transition">
-                  <i class="fa-solid fa-plug"></i> Hubungkan Scanner 2 (COM)
+                  <i class="fa-solid fa-sliders"></i> Atur / Hubungkan Scanner
                 </button>
-                <button type="button" id="btnDisconnectSerial2" onclick="disconnectSerialScanner2()" class="hidden px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-rose-500/20 border border-slate-700 text-rose-300 font-bold text-[11px] transition" title="Putuskan Port Serial Scanner 2">
+                <button type="button" id="btnDisconnectSerial2" onclick="disconnectAllSerialScanners()" class="hidden px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-rose-500/20 border border-slate-700 text-rose-300 font-bold text-[11px] transition" title="Putuskan Port Serial Scanner">
                   <i class="fa-solid fa-plug-circle-xmark"></i>
                 </button>
               </div>
@@ -206,10 +206,10 @@
                 <span id="focusLockIndicator" class="inline-flex items-center gap-1.5 text-emerald-400 font-semibold">
                   <i class="fa-solid fa-crosshairs"></i> Kursor Terkunci Siap Scan (Scanner 1)
                 </span>
-                <span id="lastHwSource" class="font-mono text-[10px] text-slate-500">Scanner 1 (HID) • Scanner 2 (Serial)</span>
+                <span id="lastHwSource" class="font-mono text-[10px] text-slate-500">Scanner 1 (HID/Serial) • Scanner 2 (Serial)</span>
               </div>
               <form onsubmit="handleMultiScannerInput(event)" class="flex gap-2">
-                <input type="text" id="multiScannerInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Jalur Scanner 1 (HID) • Scanner 2 otomatis lewat Web Serial COM..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-800 border-2 border-emerald-500/40 text-white text-xs focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/40" />
+                <input type="text" id="multiScannerInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Jalur Scanner 1 (HID) • Atur peran Scanner 1 / Scanner 2 di tombol atas..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-800 border-2 border-emerald-500/40 text-white text-xs focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/40" />
                 <button type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shrink-0">Kirim</button>
               </form>
             </div>
@@ -336,25 +336,30 @@
     </div>
   </div>
 
-  <!-- Modal Pilih Device Scanner 2 (Tanda PAIRED untuk tipe/device yang sudah terpasang) -->
+  <!-- Modal Pilih & Tetapkan Peran Scanner 1 / Scanner 2 -->
   <div id="serialPickerModal" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl">
       <div class="flex justify-between items-center pb-2.5 border-b border-slate-800">
         <div>
-          <h3 class="font-extrabold text-sm text-white"><i class="fa-solid fa-barcode text-cyan-400 mr-1.5"></i> Pilih Perangkat Scanner 2</h3>
-          <p class="text-[11px] text-slate-400 mt-0.5">Perangkat yang sudah terhubung sebelumnya ditandai <span class="text-emerald-300 font-bold">PAIRED</span>.</p>
+          <h3 class="font-extrabold text-sm text-white"><i class="fa-solid fa-sliders text-cyan-400 mr-1.5"></i> Peran Perangkat Scanner 1 / Scanner 2</h3>
+          <p class="text-[11px] text-slate-400 mt-0.5">Tetapkan perangkat serial sebagai <span class="text-emerald-300 font-bold">Scanner 1</span> atau <span class="text-cyan-300 font-bold">Scanner 2</span>. Perangkat terpasang bertanda <span class="text-emerald-300 font-bold">PAIRED</span>.</p>
         </div>
         <button type="button" onclick="closeSerial2DevicePicker()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
       </div>
 
-      <div id="serialDeviceList" class="space-y-2 max-h-64 overflow-y-auto text-xs">
+      <div id="serialDeviceList" class="space-y-2 max-h-72 overflow-y-auto text-xs">
         <div class="p-4 text-center text-slate-500">Memuat daftar perangkat serial...</div>
       </div>
 
       <div class="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
-        <button type="button" onclick="pairAndConnectNewSerialDevice()" class="px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold text-xs inline-flex items-center gap-1.5 transition">
-          <i class="fa-solid fa-plus"></i> Scan / Tambah Device Baru
-        </button>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button type="button" onclick="pairAndConnectNewSerialDevice(1)" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[11px] inline-flex items-center gap-1.5 transition">
+            <i class="fa-solid fa-plus"></i> Tambah sebagai Scanner 1
+          </button>
+          <button type="button" onclick="pairAndConnectNewSerialDevice(2)" class="px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold text-[11px] inline-flex items-center gap-1.5 transition">
+            <i class="fa-solid fa-plus"></i> Tambah sebagai Scanner 2
+          </button>
+        </div>
         <button type="button" onclick="closeSerial2DevicePicker()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold">
           Tutup
         </button>
@@ -394,6 +399,7 @@
     const USERS_CACHE_KEY = "smp_pembangunan_users_cache_v2";
     const SCHEDULE_CACHE_KEY = "smp_pembangunan_schedule_cache_v3";
     const PAIRED_SERIAL_DEVICES_KEY = "smp_pembangunan_paired_serial_devices_v1";
+    const SERIAL_ROLE_ASSIGNMENTS_KEY = "smp_pembangunan_serial_role_assignments_v1";
     const LIVE_POLL_INTERVAL_MS = 1800;
 
     // Pengaturan jam otomatis sederhana (05:00 Masuk, 09:00 Pulang)
@@ -417,11 +423,11 @@
     const SCANNER_AUTO_FLUSH_MS = 35;
     const INPUT_AUTO_FLUSH_MS = 45;
 
-    // State Web Serial API untuk Scanner 2 (Jalur Terpisah dari HID Scanner 1)
-    let serialScanner2Port = null;
-    let serialScanner2Reader = null;
-    let serialScanner2KeepReading = false;
-    let serialScanner2LineBuffer = "";
+    // State Web Serial API untuk Scanner 1 & Scanner 2 (Jalur Terpisah dari HID)
+    const serialSessions = {
+      1: { port: null, reader: null, keepReading: false, lineBuffer: "", label: "" },
+      2: { port: null, reader: null, keepReading: false, lineBuffer: "", label: "" }
+    };
     let serialPickerCandidates = [];
 
     function getWibNowParts() {
@@ -560,6 +566,22 @@
       } catch (e) {}
     }
 
+    function loadSerialRoleAssignments() {
+      try {
+        const raw = localStorage.getItem(SERIAL_ROLE_ASSIGNMENTS_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return (parsed && typeof parsed === "object") ? parsed : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function saveSerialRoleAssignments(map) {
+      try {
+        localStorage.setItem(SERIAL_ROLE_ASSIGNMENTS_KEY, JSON.stringify(map));
+      } catch (e) {}
+    }
+
     function getPortInfoSafe(port) {
       try {
         return (port && typeof port.getInfo === "function") ? (port.getInfo() || {}) : {};
@@ -578,6 +600,35 @@
       return `PORT_IDX_${fallbackIndex}`;
     }
 
+    function getAssignedRoleForDevice(fingerprint, fallbackSlot = 2) {
+      const map = loadSerialRoleAssignments();
+      const stored = map[fingerprint];
+      if (stored === 1 || stored === 2) return stored;
+      return fallbackSlot === 1 ? 1 : 2;
+    }
+
+    function assignDeviceRole(fingerprint, slot, label = "") {
+      const targetSlot = slot === 1 ? 1 : 2;
+      const otherSlot = targetSlot === 1 ? 2 : 1;
+      const map = loadSerialRoleAssignments();
+
+      Object.keys(map).forEach(key => {
+        if (map[key] === targetSlot && key !== fingerprint) {
+          map[key] = otherSlot;
+        }
+      });
+      map[fingerprint] = targetSlot;
+      saveSerialRoleAssignments(map);
+
+      const list = loadPairedSerialRegistry();
+      const idx = list.findIndex(item => item.fingerprint === fingerprint);
+      if (idx >= 0) {
+        list[idx].role = targetSlot;
+        if (label) list[idx].label = label;
+        savePairedSerialRegistry(list);
+      }
+    }
+
     function formatSerialDeviceLabel(info, index = 0) {
       const vid = info && info.usbVendorId !== undefined
         ? `0x${Number(info.usbVendorId).toString(16).toUpperCase().padStart(4, "0")}`
@@ -593,27 +644,36 @@
       return `Perangkat Serial COM #${index + 1}`;
     }
 
-    function markSerialPortAsPaired(port, index = 0) {
+    function markSerialPortAsPaired(port, index = 0, explicitRole = null) {
       const info = getPortInfoSafe(port);
       const fingerprint = buildPortFingerprint(info, index);
       const label = formatSerialDeviceLabel(info, index);
       const list = loadPairedSerialRegistry();
-      const idx = list.findIndex(item => item.fingerprint === fingerprint);
+      const existing = list.find(item => item.fingerprint === fingerprint);
+      const role = (explicitRole === 1 || explicitRole === 2)
+        ? explicitRole
+        : getAssignedRoleForDevice(fingerprint, existing && existing.role ? existing.role : 2);
+
+      assignDeviceRole(fingerprint, role, label);
+
+      const updatedList = loadPairedSerialRegistry();
+      const idx = updatedList.findIndex(item => item.fingerprint === fingerprint);
       const entry = {
         fingerprint,
         label,
+        role,
         usbVendorId: info.usbVendorId ?? null,
         usbProductId: info.usbProductId ?? null,
         serialNumber: info.serialNumber || "",
         pairedAt: new Date().toISOString()
       };
       if (idx >= 0) {
-        list[idx] = entry;
+        updatedList[idx] = entry;
       } else {
-        list.push(entry);
+        updatedList.push(entry);
       }
-      savePairedSerialRegistry(list);
-      return fingerprint;
+      savePairedSerialRegistry(updatedList);
+      return { fingerprint, role, label };
     }
 
     function isPortMarkedPaired(port, index = 0, authorizedPortsCount = 0) {
@@ -676,26 +736,33 @@
           const info = getPortInfoSafe(port);
           const fingerprint = buildPortFingerprint(info, idx);
           const paired = isPortMarkedPaired(port, idx, ports.length);
+          const regMatch = pairedRegistry.find(r => r.fingerprint === fingerprint);
+          const role = getAssignedRoleForDevice(fingerprint, regMatch && regMatch.role ? regMatch.role : (idx === 0 ? 1 : 2));
           candidates.push({
             id: `port_${idx}`,
+            fingerprint,
             port,
             label: formatSerialDeviceLabel(info, idx),
-            paired
+            paired,
+            role
           });
         });
 
-        // Sertakan entri tipe/device yang sudah pernah di-pair jika belum muncul di getPorts()
         pairedRegistry.forEach((reg, idx) => {
           const alreadyListed = candidates.some(c =>
+            c.fingerprint === reg.fingerprint ||
             c.label === reg.label ||
             (reg.usbVendorId && c.port && getPortInfoSafe(c.port).usbVendorId === reg.usbVendorId && getPortInfoSafe(c.port).usbProductId === reg.usbProductId)
           );
           if (!alreadyListed) {
+            const role = getAssignedRoleForDevice(reg.fingerprint || `REG_${idx}`, reg.role || 2);
             candidates.push({
               id: `reg_${idx}`,
+              fingerprint: reg.fingerprint || `REG_${idx}`,
               port: null,
               label: reg.label || `Scanner Serial Terpasang #${idx + 1}`,
-              paired: true
+              paired: true,
+              role
             });
           }
         });
@@ -706,7 +773,7 @@
           listEl.innerHTML = `
             <div class="p-4 rounded-xl bg-slate-950/80 border border-slate-800 text-center space-y-2">
               <p class="text-slate-300 font-bold">Belum ada perangkat serial terdeteksi</p>
-              <p class="text-[11px] text-slate-400">Klik <b>Scan / Tambah Device Baru</b> untuk memilih scanner Anda.</p>
+              <p class="text-[11px] text-slate-400">Klik <b>Tambah sebagai Scanner 1</b> atau <b>Tambah sebagai Scanner 2</b> di bawah.</p>
             </div>
           `;
           return;
@@ -717,23 +784,41 @@
             ? `<span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shrink-0">PAIRED</span>`
             : "";
 
+          const roleBadgeHtml = item.role === 1
+            ? `<span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/25 text-emerald-200 border border-emerald-400/50 shrink-0">PERAN: SCANNER 1</span>`
+            : `<span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-cyan-500/25 text-cyan-200 border border-cyan-400/50 shrink-0">PERAN: SCANNER 2</span>`;
+
           const statusHint = item.paired
-            ? "Sudah terpasang (PAIRED) • Siap dihubungkan"
+            ? "Sudah terpasang (PAIRED) • Pilih peran Scanner 1 atau Scanner 2"
             : "Perangkat baru • Belum berstatus PAIRED";
 
+          const btn1Class = item.role === 1
+            ? "px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white font-extrabold text-[11px] shrink-0 transition"
+            : "px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-emerald-600/30 border border-slate-700 text-emerald-300 font-bold text-[11px] shrink-0 transition";
+
+          const btn2Class = item.role === 2
+            ? "px-2.5 py-1.5 rounded-xl bg-cyan-600 text-white font-extrabold text-[11px] shrink-0 transition"
+            : "px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-cyan-600/30 border border-slate-700 text-cyan-300 font-bold text-[11px] shrink-0 transition";
+
           return `
-            <div class="p-3 rounded-xl bg-slate-950/90 border border-slate-800 hover:border-cyan-500/50 flex items-center justify-between gap-3 transition">
+            <div class="p-3 rounded-xl bg-slate-950/90 border border-slate-800 hover:border-cyan-500/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition">
               <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-1.5 flex-wrap">
                   <i class="fa-solid fa-barcode text-cyan-400 shrink-0"></i>
                   <p class="font-bold text-slate-200 truncate">${item.label}</p>
+                  ${roleBadgeHtml}
                   ${pairedBadgeHtml}
                 </div>
-                <p class="text-[11px] text-slate-400 mt-0.5 truncate">${statusHint}</p>
+                <p class="text-[11px] text-slate-400 mt-1 truncate">${statusHint}</p>
               </div>
-              <button type="button" onclick="connectSelectedSerialCandidate(${idx})" class="px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold text-[11px] shrink-0 transition">
-                Hubungkan
-              </button>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" onclick="connectCandidateWithRole(${idx}, 1)" class="${btn1Class}">
+                  Scanner 1
+                </button>
+                <button type="button" onclick="connectCandidateWithRole(${idx}, 2)" class="${btn2Class}">
+                  Scanner 2
+                </button>
+              </div>
             </div>
           `;
         }).join("");
@@ -742,19 +827,22 @@
       }
     }
 
-    async function connectSelectedSerialCandidate(index) {
+    async function connectCandidateWithRole(index, targetSlot) {
       const candidate = serialPickerCandidates[index];
       if (!candidate) return;
+      const roleSlot = targetSlot === 1 ? 1 : 2;
+      assignDeviceRole(candidate.fingerprint, roleSlot, candidate.label);
 
       closeSerial2DevicePicker();
       if (candidate.port) {
-        await connectSerialScanner2(candidate.port, index);
+        await connectSerialScannerBySlot(roleSlot, candidate.port, index);
       } else {
-        await pairAndConnectNewSerialDevice();
+        await pairAndConnectNewSerialDevice(roleSlot);
       }
     }
 
-    async function pairAndConnectNewSerialDevice() {
+    async function pairAndConnectNewSerialDevice(targetSlot = 2) {
+      const roleSlot = targetSlot === 1 ? 1 : 2;
       unlockScannerAudio();
       if (!("serial" in navigator)) {
         showErrorModal(
@@ -768,7 +856,7 @@
       try {
         const selectedPort = await navigator.serial.requestPort();
         closeSerial2DevicePicker();
-        await connectSerialScanner2(selectedPort, 0);
+        await connectSerialScannerBySlot(roleSlot, selectedPort, 0);
       } catch (err) {
         if (err && err.name === "NotFoundError") {
           keepScannerInputFocused();
@@ -786,7 +874,6 @@
       if (preferredSlot === 1 || preferredSlot === 2) {
         return preferredSlot;
       }
-      // Jalur HID keyboard utama diarahkan ke Scanner 1, sedangkan Scanner 2 memakai jalur Web Serial terpisah
       return 1;
     }
 
@@ -814,7 +901,7 @@
       }
 
       nameEl.textContent = params.title || "Terdeteksi";
-      subEl.textContent = params.subtitle || (unitNum === 2 ? "Jalur Terpisah • Web Serial API" : "Jalur Utama • HID Keyboard");
+      subEl.textContent = params.subtitle || (unitNum === 2 ? "Jalur Terpisah • Web Serial API" : "Jalur Utama • HID / Serial");
       if (params.timeText) {
         timeEl.textContent = params.timeText;
       }
@@ -847,56 +934,70 @@
       if (state.resetTimer) clearTimeout(state.resetTimer);
       state.resetTimer = setTimeout(() => {
         card.className = "bg-slate-950/90 border border-slate-800 rounded-2xl p-3 space-y-2 transition-all";
+        const hasSerial1 = Boolean(serialSessions[1].port);
+        const hasSerial2 = Boolean(serialSessions[2].port);
         dot.className = unitNum === 2
-          ? (serialScanner2Port ? "w-2.5 h-2.5 rounded-full bg-cyan-400" : "w-2.5 h-2.5 rounded-full bg-slate-500")
+          ? (hasSerial2 ? "w-2.5 h-2.5 rounded-full bg-cyan-400" : "w-2.5 h-2.5 rounded-full bg-slate-500")
           : "w-2.5 h-2.5 rounded-full bg-emerald-400";
         badge.className = unitNum === 2
           ? "text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300"
           : "text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300";
         badge.textContent = unitNum === 2
-          ? (serialScanner2Port ? "COM AKTIF" : "COM SIAP")
-          : "SIAP";
+          ? (hasSerial2 ? "COM AKTIF" : "COM SIAP")
+          : (hasSerial1 ? "COM AKTIF" : "SIAP");
       }, 2200);
     }
 
-    function updateSerial2ConnectionUI(isConnected, statusLabel = "") {
+    function updateSerialConnectionUI() {
+      const has1 = Boolean(serialSessions[1].port);
+      const has2 = Boolean(serialSessions[2].port);
+      const anyConnected = has1 || has2;
+
       const btnConnect = document.getElementById("btnConnectSerial2");
       const btnDisconnect = document.getElementById("btnDisconnectSerial2");
-      const dot2 = document.getElementById("scannerDot2");
-      const badge2 = document.getElementById("scannerBadge2");
-      const name2 = document.getElementById("scannerName2");
-      const sub2 = document.getElementById("scannerSub2");
 
       if (btnConnect) {
-        if (isConnected) {
+        if (anyConnected) {
           btnConnect.className = "px-3 py-2 rounded-xl bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-extrabold text-[11px] flex items-center gap-1.5 transition";
-          btnConnect.innerHTML = '<i class="fa-solid fa-circle-check"></i> Scanner 2 Terhubung';
+          btnConnect.innerHTML = `<i class="fa-solid fa-sliders"></i> Peran (${has1 ? "S1" : ""}${has1 && has2 ? "+" : ""}${has2 ? "S2" : ""})`;
         } else {
           btnConnect.className = "px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold text-[11px] flex items-center gap-1.5 transition";
-          btnConnect.innerHTML = '<i class="fa-solid fa-plug"></i> Hubungkan Scanner 2 (COM)';
+          btnConnect.innerHTML = '<i class="fa-solid fa-sliders"></i> Atur / Hubungkan Scanner';
         }
       }
 
       if (btnDisconnect) {
-        btnDisconnect.classList.toggle("hidden", !isConnected);
+        btnDisconnect.classList.toggle("hidden", !anyConnected);
       }
 
-      if (dot2) {
-        dot2.className = isConnected ? "w-2.5 h-2.5 rounded-full bg-cyan-400" : "w-2.5 h-2.5 rounded-full bg-slate-500";
+      const dot1 = document.getElementById("scannerDot1");
+      const badge1 = document.getElementById("scannerBadge1");
+      const sub1 = document.getElementById("scannerSub1");
+      if (dot1) dot1.className = "w-2.5 h-2.5 rounded-full bg-emerald-400";
+      if (badge1) badge1.textContent = has1 ? "COM AKTIF" : "SIAP";
+      if (sub1 && scannerUnitState[1].count === 0) {
+        sub1.textContent = has1 ? `PAIRED • ${serialSessions[1].label}` : "Jalur Utama • HID Keyboard";
       }
-      if (badge2) {
-        badge2.textContent = isConnected ? "COM AKTIF" : "COM SIAP";
-      }
+
+      const dot2 = document.getElementById("scannerDot2");
+      const badge2 = document.getElementById("scannerBadge2");
+      const name2 = document.getElementById("scannerName2");
+      const sub2 = document.getElementById("scannerSub2");
+      if (dot2) dot2.className = has2 ? "w-2.5 h-2.5 rounded-full bg-cyan-400" : "w-2.5 h-2.5 rounded-full bg-slate-500";
+      if (badge2) badge2.textContent = has2 ? "COM AKTIF" : "COM SIAP";
       if (name2 && scannerUnitState[2].count === 0) {
-        name2.textContent = isConnected ? "Siap menerima scan port serial..." : "Port COM belum terhubung";
+        name2.textContent = has2 ? "Siap menerima scan port serial..." : "Port COM belum terhubung";
       }
-      if (sub2) {
-        sub2.textContent = statusLabel || (isConnected ? "Jalur Terpisah • Web Serial Terbuka" : "Jalur Terpisah • Web Serial API");
+      if (sub2 && scannerUnitState[2].count === 0) {
+        sub2.textContent = has2 ? `PAIRED • ${serialSessions[2].label}` : "Jalur Terpisah • Web Serial API";
       }
     }
 
-    async function connectSerialScanner2(targetPort = null, portIndex = 0) {
+    async function connectSerialScannerBySlot(targetSlot, targetPort = null, portIndex = 0) {
+      const slot = targetSlot === 1 ? 1 : 2;
+      const otherSlot = slot === 1 ? 2 : 1;
       unlockScannerAudio();
+
       if (!("serial" in navigator)) {
         showErrorModal(
           "Web Serial Tidak Didukung",
@@ -908,8 +1009,13 @@
       }
 
       try {
-        await disconnectSerialScanner2(false);
         const selectedPort = targetPort || await navigator.serial.requestPort();
+
+        // Jika port yang sama sedang dipakai di slot lain, putuskan slot lain dulu
+        if (serialSessions[otherSlot].port === selectedPort) {
+          await disconnectSerialSlot(otherSlot, false);
+        }
+        await disconnectSerialSlot(slot, false);
 
         const baudCandidates = [9600, 115200, 57600, 38400, 19200];
         let opened = false;
@@ -932,43 +1038,43 @@
           throw lastOpenErr || new Error("Gagal membuka port serial");
         }
 
-        markSerialPortAsPaired(selectedPort, portIndex);
-        serialScanner2Port = selectedPort;
-        serialScanner2KeepReading = true;
-        serialScanner2LineBuffer = "";
+        const marked = markSerialPortAsPaired(selectedPort, portIndex, slot);
+        serialSessions[slot].port = selectedPort;
+        serialSessions[slot].keepReading = true;
+        serialSessions[slot].lineBuffer = "";
+        serialSessions[slot].label = marked.label;
 
-        const devLabel = formatSerialDeviceLabel(getPortInfoSafe(selectedPort), portIndex);
-        updateSerial2ConnectionUI(true, `PAIRED • ${devLabel}`);
-        updateHwSourceLabel("Scanner 2 (Serial) • PAIRED & Terhubung");
+        updateSerialConnectionUI();
+        updateHwSourceLabel(`Scanner ${slot} (Serial) • PAIRED & Terhubung`);
         showResult(
           "success",
-          "SERIAL TERHUBUNG",
-          "Scanner 2 Aktif di Jalur Terpisah",
-          `${devLabel} (PAIRED) membaca port COM independen tanpa bercampur dengan Scanner 1.`,
-          "SERIAL-2"
+          `SCANNER ${slot} TERHUBUNG`,
+          `Perangkat Ditetapkan Sebagai Scanner ${slot}`,
+          `${marked.label} (PAIRED) aktif membaca di jalur Scanner ${slot}.`,
+          `SERIAL-${slot}`
         );
 
         const decoder = new TextDecoder();
-        while (serialScanner2Port && serialScanner2Port.readable && serialScanner2KeepReading) {
-          serialScanner2Reader = serialScanner2Port.readable.getReader();
+        while (serialSessions[slot].port && serialSessions[slot].port.readable && serialSessions[slot].keepReading) {
+          serialSessions[slot].reader = serialSessions[slot].port.readable.getReader();
           try {
             while (true) {
-              const { value, done } = await serialScanner2Reader.read();
+              const { value, done } = await serialSessions[slot].reader.read();
               if (done) break;
               if (value) {
-                serialScanner2LineBuffer += decoder.decode(value, { stream: true });
-                consumeSerialScanner2Buffer();
+                serialSessions[slot].lineBuffer += decoder.decode(value, { stream: true });
+                consumeSerialSlotBuffer(slot);
               }
             }
           } catch (readErr) {
-            if (serialScanner2KeepReading) {
-              updateSerial2ConnectionUI(false, "Terputus • Klik Hubungkan Ulang");
+            if (serialSessions[slot].keepReading) {
+              updateSerialConnectionUI();
             }
           } finally {
             try {
-              serialScanner2Reader.releaseLock();
+              serialSessions[slot].reader.releaseLock();
             } catch (e) {}
-            serialScanner2Reader = null;
+            serialSessions[slot].reader = null;
           }
         }
       } catch (err) {
@@ -976,7 +1082,7 @@
           keepScannerInputFocused();
           return;
         }
-        updateSerial2ConnectionUI(false, "Gagal Buka Port COM");
+        updateSerialConnectionUI();
         showErrorModal(
           "Gagal Membuka Port Serial",
           (err && err.message) ? err.message : "Pastikan port COM tidak dipakai aplikasi lain.",
@@ -987,40 +1093,52 @@
       }
     }
 
-    function consumeSerialScanner2Buffer() {
-      const lines = serialScanner2LineBuffer.split(/[\r\n]+/);
-      serialScanner2LineBuffer = lines.pop() || "";
+    function consumeSerialSlotBuffer(slot) {
+      const unitNum = slot === 2 ? 2 : 1;
+      const sess = serialSessions[unitNum];
+      const lines = sess.lineBuffer.split(/[\r\n]+/);
+      sess.lineBuffer = lines.pop() || "";
 
       lines.forEach(rawLine => {
         const cleaned = String(rawLine || "").trim();
         if (!cleaned) return;
-        processRawScannerPayload(cleaned, "Scanner 2 (Web Serial)", 2);
+        processRawScannerPayload(cleaned, `Scanner ${unitNum} (Web Serial)`, unitNum);
       });
     }
 
-    async function disconnectSerialScanner2(updateUi = true) {
-      serialScanner2KeepReading = false;
-      serialScanner2LineBuffer = "";
+    async function disconnectSerialSlot(slot, updateUi = true) {
+      const unitNum = slot === 2 ? 2 : 1;
+      const sess = serialSessions[unitNum];
+      sess.keepReading = false;
+      sess.lineBuffer = "";
 
       try {
-        if (serialScanner2Reader) {
-          await serialScanner2Reader.cancel();
+        if (sess.reader) {
+          await sess.reader.cancel();
         }
       } catch (e) {}
 
       try {
-        if (serialScanner2Port) {
-          await serialScanner2Port.close();
+        if (sess.port) {
+          await sess.port.close();
         }
       } catch (e) {}
 
-      serialScanner2Port = null;
-      serialScanner2Reader = null;
+      sess.port = null;
+      sess.reader = null;
+      sess.label = "";
 
       if (updateUi) {
-        updateSerial2ConnectionUI(false, "Jalur Terpisah • Web Serial API");
+        updateSerialConnectionUI();
         keepScannerInputFocused();
       }
+    }
+
+    async function disconnectAllSerialScanners() {
+      await disconnectSerialSlot(1, false);
+      await disconnectSerialSlot(2, false);
+      updateSerialConnectionUI();
+      keepScannerInputFocused();
     }
 
     function getTodayWibDateStr() {
@@ -1459,7 +1577,6 @@
         }
 
         if (hasDirectory && /^\d{9}$/.test(token)) {
-          // Hindari kode angka 9 digit yang tidak terdaftar (mis. hasil selang-seling seperti 252526260)
           continue;
         }
 
@@ -1491,7 +1608,9 @@
       codes.forEach(singleCode => {
         if (singleCode.length >= 3) {
           const unitSlot = resolveScannerUnitSlot(forcedSlot);
-          const label = unitSlot === 2 ? "Scanner 2 (Web Serial)" : "Scanner 1 (HID)";
+          const label = unitSlot === 2
+            ? (sourceLabel.includes("Serial") ? "Scanner 2 (Web Serial)" : "Scanner 2")
+            : (sourceLabel.includes("Serial") ? "Scanner 1 (Web Serial)" : "Scanner 1 (HID)");
           updateHwSourceLabel(`${label} • ${singleCode}`);
           submitScanEntry(singleCode, label, unitSlot);
         }
@@ -1718,7 +1837,7 @@
       updateNetworkUI();
       updateSyncBadge();
       updateRetryGasButtonUI();
-      updateSerial2ConnectionUI(false);
+      updateSerialConnectionUI();
 
       fetchTodayScheduleFromGas();
       setInterval(fetchTodayScheduleFromGas, 180000);
@@ -2093,7 +2212,7 @@
         oscMain.start(now + item.start);
         oscOver.start(now + item.start);
         oscMain.stop(now + item.start + item.duration + 0.02);
-        oscMain.stop(now + item.start + item.duration + 0.02);
+        oscOver.stop(now + item.start + item.duration + 0.02);
       });
     }
 
