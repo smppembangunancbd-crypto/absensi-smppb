@@ -363,14 +363,19 @@
     const AUTO_MASUK_START_HOUR = 5;  // 05:00 WIB
     const AUTO_PULANG_START_HOUR = 9; // 09:00 WIB
 
-    // Durasi pop-up ringkas agar siap menerima siswa berikutnya seketika
+    // Durasi pop-up Mode 2 Scanner (cepat untuk antrean massal)
     const NOTIF_DURATION_SUCCESS_MS = 550;
     const NOTIF_DURATION_LATE_MS = 700;
     const NOTIF_DURATION_ERROR_MS = 900;
 
+    // Durasi pop-up khusus Mode Kamera HD (pas: jelas terbaca & tetap sigap)
+    const CAMERA_NOTIF_DURATION_SUCCESS_MS = 1100;
+    const CAMERA_NOTIF_DURATION_LATE_MS = 1300;
+    const CAMERA_NOTIF_DURATION_ERROR_MS = 1500;
+
     // Konstanta Sensitivitas Tinggi Scanner USB/Wireless & Kamera
     const SAME_CODE_SILENT_IGNORE_MS = 6000;
-    const CAMERA_DEBOUNCE_MS = 750;
+    const CAMERA_DEBOUNCE_MS = 1200;
     const SCANNER_BURST_GAP_MS = 55;
     const SCANNER_AUTO_FLUSH_MS = 35;
     const INPUT_AUTO_FLUSH_MS = 45;
@@ -2285,10 +2290,15 @@
       overlay.classList.remove("hidden");
       overlay.classList.add("flex");
 
+      const isCamMode = deviceMode === "CAMERA";
+      const displayDuration = isLate
+        ? (isCamMode ? CAMERA_NOTIF_DURATION_LATE_MS : NOTIF_DURATION_LATE_MS)
+        : (isCamMode ? CAMERA_NOTIF_DURATION_SUCCESS_MS : NOTIF_DURATION_SUCCESS_MS);
+
       if (notifTimeout) clearTimeout(notifTimeout);
       notifTimeout = setTimeout(() => {
         hideNotifOverlay();
-      }, isLate ? NOTIF_DURATION_LATE_MS : NOTIF_DURATION_SUCCESS_MS);
+      }, displayDuration);
     }
 
     function showErrorModal(displayTitle, errorMsg, rawCode = "") {
@@ -2326,10 +2336,14 @@
       overlay.classList.remove("hidden");
       overlay.classList.add("flex");
 
+      const errorDuration = deviceMode === "CAMERA"
+        ? CAMERA_NOTIF_DURATION_ERROR_MS
+        : NOTIF_DURATION_ERROR_MS;
+
       if (notifTimeout) clearTimeout(notifTimeout);
       notifTimeout = setTimeout(() => {
         hideNotifOverlay();
-      }, NOTIF_DURATION_ERROR_MS);
+      }, errorDuration);
     }
 
     function hideNotifOverlay() {
