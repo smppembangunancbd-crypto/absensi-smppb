@@ -150,15 +150,12 @@
                     <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
                     <p class="font-extrabold text-emerald-300">Urutan Colokan USB &amp; Status Koneksi</p>
                   </div>
-                  <p class="text-slate-400 leading-relaxed">Colok <b>Scanner 1</b> lalu klik <b>Hubungkan Scanner 1</b>, kemudian colok <b>Scanner 2</b> dan klik <b>Hubungkan Scanner 2</b>.</p>
+                  <p class="text-slate-400 leading-relaxed">Colokkan <b>Scanner 1</b> lalu <b>Scanner 2</b>. Setelah izin USB diberikan 1x, status otomatis <b>KONEK</b> setiap kabel dicolok.</p>
                 </div>
               </div>
               <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-                <button type="button" id="btnPairUsb1" onclick="pairUsbScannerSlot(1)" class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold flex items-center gap-1.5 shadow transition" title="Pilih perangkat USB untuk Scanner 1">
-                  <i class="fa-solid fa-plug"></i> Hubungkan Scanner 1
-                </button>
-                <button type="button" id="btnPairUsb2" onclick="pairUsbScannerSlot(2)" class="px-2.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-extrabold flex items-center gap-1.5 shadow transition" title="Pilih perangkat USB untuk Scanner 2">
-                  <i class="fa-solid fa-plug"></i> Hubungkan Scanner 2
+                <button type="button" id="btnPairUsbAuto" onclick="authorizeAllUsbScannersOnce()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold flex items-center gap-1.5 shadow transition" title="Izin USB cukup 1x saja, selanjutnya otomatis KONEK saat kabel dicolok">
+                  <i class="fa-solid fa-plug"></i> Izin USB (1x Saja)
                 </button>
                 <button type="button" onclick="resetScannerUsbOrder()" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-slate-300 flex items-center gap-1 transition" title="Reset urutan colok USB Scanner 1 & 2">
                   <i class="fa-solid fa-rotate-left"></i> Reset
@@ -520,10 +517,7 @@
       2: { count: 0, lastTs: 0, activeCode: "", resetTimer: null, connected: false, deviceLabel: "", deviceSig: "" }
     };
 
-    // State WebHID untuk mengunci perangkat fisik USB Scanner 1 & Scanner 2 secara terpisah
     const activeHidDevicesMap = new Map();
-
-    // State terpisah untuk notifikasi Scanner 1 & Scanner 2
     const notifTimers = { 1: null, 2: null };
     const activeNotifCodes = { 1: "", 2: "" };
 
@@ -532,8 +526,6 @@
       const pid = (dev.productId || 0).toString(16).padStart(4, "0");
       const serial = String(dev.serialNumber || "").trim();
       const name = String(dev.productName || "USB Barcode Scanner").trim();
-      // Satu scanner fisik di OS sering mendaftarkan 2-3 interface HID (keyboard + vendor).
-      // Kelompokkan berdasarkan VID:PID + serial/nama agar tidak memakan Slot 1 & Slot 2 sekaligus.
       return serial ? `${vid}:${pid}:SN_${serial}` : `${vid}:${pid}:${name}`;
     }
 
@@ -634,6 +626,17 @@
           }
         });
 
+        // Sembunyikan tombol izin jika sudah ada 2 perangkat diizinkan; ubah teks jika baru 1 perangkat
+        const btnPair = document.getElementById("btnPairUsbAuto");
+        if (btnPair) {
+          btnPair.classList.toggle("hidden", uniquePhysicalDevices.length >= 2);
+          if (uniquePhysicalDevices.length === 1) {
+            btnPair.innerHTML = '<i class="fa-solid fa-plus"></i> Tambah Scanner 2';
+          } else if (uniquePhysicalDevices.length === 0) {
+            btnPair.innerHTML = '<i class="fa-solid fa-plug"></i> Izin USB (1x Saja)';
+          }
+        }
+
         let slot1Online = false;
         let slot2Online = false;
         activeHidDevicesMap.clear();
@@ -681,29 +684,14 @@
       } catch (e) {}
     }
 
-    async function pairUsbScannerSlot(slotNum) {
+    async function authorizeAllUsbScannersOnce() {
       if (!("hid" in navigator)) {
         alert("Browser tidak mendukung WebHID. Gunakan Google Chrome atau Microsoft Edge.");
         return;
       }
       try {
-        const selected = await navigator.hid.requestDevice({ filters: [] });
-        if (selected && selected.length > 0) {
-          const dev = selected[0];
-          const baseId = getHidBaseHardwareId(dev);
-          const name = dev.productName || "USB Barcode Scanner";
-          const hwId = dev.serialNumber ? baseId : `${baseId}#${slotNum}`;
-
-          if (slotNum === 1) {
-            savedUsbSlots.slot1HwId = hwId;
-            savedUsbSlots.slot1Name = name;
-          } else {
-            savedUsbSlots.slot2HwId = hwId;
-            savedUsbSlots.slot2Name = name;
-          }
-          saveUsbSlotAssignments();
-          await refreshHidConnectionStates();
-        }
+        await navigator.hid.requestDevice({ filters: [] });
+        await refreshHidConnectionStates();
       } catch (e) {}
       keepScannerInputFocused();
     }
@@ -713,23 +701,24 @@
       renderScannerConnectionUI(2);
 
       if (!("hid" in navigator)) {
-        const btn1 = document.getElementById("btnPairUsb1");
-        const btn2 = document.getElementById("btnPairUsb2");
-        if (btn1) btn1.classList.add("hidden");
-        if (btn2) btn2.classList.add("hidden");
+        const btnPair = document.getElementById("btnPairUsbAuto");
+        if (btnPair) btnPair.classList.add("hidden");
         return;
       }
 
+      // Langsung cek perangkat yang sudah pernah diizinkan tanpa perlu klik apa pun
       await refreshHidConnectionStates();
 
+      // Otomatis berubah jadi KONEK begitu kabel dicolok ke port USB
       navigator.hid.addEventListener("connect", async () => {
         await refreshHidConnectionStates();
-        updateHwSourceLabel("Perangkat USB Scanner Terhubung (KONEK)");
+        updateHwSourceLabel("Scanner USB Terhubung Otomatis (KONEK)");
       });
 
+      // Otomatis berubah jadi DISKONEK begitu kabel dicabut dari port USB
       navigator.hid.addEventListener("disconnect", async () => {
         await refreshHidConnectionStates();
-        updateHwSourceLabel("Perangkat USB Scanner Terputus (DISKONEK)");
+        updateHwSourceLabel("Scanner USB Terputus (DISKONEK)");
       });
     }
 
@@ -755,6 +744,12 @@
         if (tEl) tEl.textContent = "--:--:--";
         renderScannerConnectionUI(num);
       });
+
+      const btnPair = document.getElementById("btnPairUsbAuto");
+      if (btnPair) {
+        btnPair.classList.remove("hidden");
+        btnPair.innerHTML = '<i class="fa-solid fa-plug"></i> Izin USB (1x Saja)';
+      }
 
       refreshHidConnectionStates();
       updateHwSourceLabel("Urutan Colokan USB Scanner 1 & 2 Direset");
@@ -832,7 +827,6 @@
         return preferredSlot;
       }
 
-      // Jika hanya salah satu scanner yang berstatus KONEK, arahkan ke scanner yang KONEK
       if (scannerUnitState[1].connected && !scannerUnitState[2].connected) {
         return 1;
       }
@@ -840,7 +834,6 @@
         return 2;
       }
 
-      // Jalur utama adalah Scanner 1; jika Scanner 1 baru saja scan (< 1,5 detik), arahkan ke Scanner 2
       const now = Date.now();
       const s1Age = now - scannerUnitState[1].lastTs;
       const s2Age = now - scannerUnitState[2].lastTs;
