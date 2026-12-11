@@ -32,6 +32,13 @@
     .new-live-row {
       animation: rowSlideIn 0.65s ease-out forwards;
     }
+    @keyframes camToastPop {
+      0% { opacity: 0; transform: translateY(10px) scale(0.97); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .cam-toast-enter {
+      animation: camToastPop 0.14s ease-out forwards;
+    }
   </style>
 </head>
 <body class="bg-slate-950 text-white min-h-screen flex flex-col justify-between">
@@ -232,6 +239,27 @@
                 </div>
               </div>
 
+              <!-- Notifikasi Mengambang Khusus Kamera (Non-Blokir: Bisa Langsung Scan Kartu Berikutnya) -->
+              <div id="cameraFloatNotif" class="hidden absolute inset-x-3 bottom-3 z-20 pointer-events-none">
+                <div id="camNotifCard" class="bg-slate-950/95 backdrop-blur-md border-2 border-emerald-400 rounded-2xl px-3.5 py-2.5 shadow-2xl flex items-center gap-3 cam-toast-enter">
+                  <div id="camNotifIconCircle" class="w-10 h-10 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center text-lg shrink-0 shadow">
+                    <i id="camNotifIcon" class="fa-solid fa-check"></i>
+                  </div>
+                  <div class="min-w-0 flex-1 text-left">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span id="camNotifBadge" class="inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-500/20 text-emerald-300">
+                        ABSEN MASUK BERHASIL
+                      </span>
+                      <span id="camNotifLateTag" class="hidden px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-amber-500/25 text-amber-300">
+                        TERLAMBAT
+                      </span>
+                    </div>
+                    <h4 id="camNotifName" class="text-sm font-extrabold text-white truncate mt-0.5">Nama Siswa / Guru</h4>
+                    <p id="camNotifDetail" class="text-[11px] font-medium text-slate-300 truncate">Tercatat hadir pada pukul 07:05</p>
+                  </div>
+                </div>
+              </div>
+
               <div id="cameraPlaceholder" class="text-center p-6 space-y-2">
                 <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-2xl">
                   <i class="fa-solid fa-camera"></i>
@@ -308,7 +336,7 @@
 
   </main>
 
-  <!-- Pop-up Notifikasi -->
+  <!-- Pop-up Notifikasi (Khusus Mode 2 Scanner) -->
   <div id="notifOverlay" onclick="hideNotifOverlay()" class="fixed inset-0 bg-slate-950/70 z-50 hidden items-center justify-center p-5 cursor-pointer transition-opacity duration-75">
     <div id="notifCard" class="bg-slate-900 border-2 border-emerald-500 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl space-y-2.5 transform transition-all duration-75 scale-100">
       <div id="notifIconCircle" class="w-16 h-16 mx-auto rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-3xl shadow-lg">
@@ -368,19 +396,19 @@
     const NOTIF_DURATION_LATE_MS = 700;
     const NOTIF_DURATION_ERROR_MS = 900;
 
-    // Durasi pop-up khusus Mode Kamera HD (pas: jelas terbaca & tetap sigap)
-    const CAMERA_NOTIF_DURATION_SUCCESS_MS = 1100;
-    const CAMERA_NOTIF_DURATION_LATE_MS = 1300;
-    const CAMERA_NOTIF_DURATION_ERROR_MS = 1500;
+    // Durasi notifikasi khusus Mode Kamera HD (tampil tanpa memblokir scan kartu berikutnya)
+    const CAMERA_NOTIF_DURATION_SUCCESS_MS = 1350;
+    const CAMERA_NOTIF_DURATION_LATE_MS = 1550;
+    const CAMERA_NOTIF_DURATION_ERROR_MS = 1650;
 
     // Konstanta Sensitivitas Tinggi Scanner USB/Wireless & Kamera
     const SAME_CODE_SILENT_IGNORE_MS = 6000;
-    const CAMERA_DEBOUNCE_MS = 1200;
+    const CAMERA_SAME_CARD_DEBOUNCE_MS = 1200; // Hanya menahan kartu yang SAMA; kartu BERBEDA langsung 0 ms
     const SCANNER_BURST_GAP_MS = 55;
     const SCANNER_AUTO_FLUSH_MS = 35;
     const INPUT_AUTO_FLUSH_MS = 45;
 
-    // Helper Waktu WIB Lokal Perangkat (Tanpa Kalibrasi Server)
+    // Helper Waktu WIB Lokal Perangkat
     function getWibNowParts() {
       const parts = new Intl.DateTimeFormat("en-GB", {
         timeZone: "Asia/Jakarta",
@@ -483,6 +511,7 @@
     const recentSubmittedMap = new Map();
     let sessionLogs = [];
     let notifTimeout = null;
+    let camNotifTimeout = null;
     let activeNotifCode = "";
     let syncQueue = [];
     let isSyncWorkerRunning = false;
@@ -966,6 +995,7 @@
 
       if (deviceMode === "MULTI_SCANNER") {
         stopCamera();
+        hideCameraFloatNotif();
         btnMulti.className = "py-2.5 px-3 rounded-xl font-extrabold text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition flex items-center justify-center gap-2";
         btnCam.className = "py-2.5 px-3 rounded-xl font-extrabold text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-2";
         camWrap.classList.add("hidden");
@@ -975,6 +1005,7 @@
         }
         keepScannerInputFocused();
       } else {
+        hideNotifOverlay();
         btnCam.className = "py-2.5 px-3 rounded-xl font-extrabold text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition flex items-center justify-center gap-2";
         btnMulti.className = "py-2.5 px-3 rounded-xl font-extrabold text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-2";
         multiWrap.classList.add("hidden");
@@ -1277,7 +1308,6 @@
       document.getElementById("gasUrlInput").value = savedUrl;
       updateUrlAlertVisibility();
 
-      // Jam WIB langsung dari perangkat (tanpa sinkronisasi server)
       renderWibClockUI();
       setInterval(renderWibClockUI, 1000);
 
@@ -1474,11 +1504,10 @@
 
       if (!isAutoScheduleMode) return;
 
-      const bukaMasukMinutes = AUTO_MASUK_START_HOUR * 60;   // 05:00 WIB (300 menit)
-      const bukaPulangMinutes = AUTO_PULANG_START_HOUR * 60; // 09:00 WIB (540 menit)
+      const bukaMasukMinutes = AUTO_MASUK_START_HOUR * 60;
+      const bukaPulangMinutes = AUTO_PULANG_START_HOUR * 60;
       const nowMinutes = getCurrentWibMinutes();
 
-      // Pukul 05:00 - 08:59 -> MASUK, mulai pukul 09:00 -> PULANG
       const targetMode = (nowMinutes >= bukaMasukMinutes && nowMinutes < bukaPulangMinutes) ? "IN" : "OUT";
       if (scanMode !== targetMode) {
         setScanMode(targetMode, false);
@@ -1799,6 +1828,7 @@
         videoStream.getTracks().forEach(track => track.stop());
         videoStream = null;
       }
+      hideCameraFloatNotif();
       document.getElementById("videoPreview").classList.add("hidden");
       document.getElementById("scanTargetBox").classList.add("hidden");
       document.getElementById("cameraPlaceholder").classList.remove("hidden");
@@ -1853,6 +1883,7 @@
           }
         } catch (e) {}
 
+        // Tetap lanjutkan frame berikutnya tanpa jeda agar kartu siswa berikutnya langsung terbaca
         scanLoopId = requestAnimationFrame(tick);
       }
 
@@ -1864,7 +1895,8 @@
       if (!code) return;
 
       const now = Date.now();
-      if (code === lastScannedCode && (now - lastScannedTime) < CAMERA_DEBOUNCE_MS) {
+      // Hanya tahan kartu yang SAMA agar tidak memantul; kartu BERBEDA diproses 0 ms tanpa delay
+      if (code.toUpperCase() === lastScannedCode.toUpperCase() && (now - lastScannedTime) < CAMERA_SAME_CARD_DEBOUNCE_MS) {
         return;
       }
 
@@ -2175,6 +2207,13 @@
                     : `ID: ${job.code}`;
                   subEl.classList.remove("hidden");
                 }
+
+                const camNameEl = document.getElementById("camNotifName");
+                const camDetailEl = document.getElementById("camNotifDetail");
+                if (camNameEl) camNameEl.textContent = effectiveProfile.nama;
+                if (camDetailEl && effectiveProfile.kelas_jabatan) {
+                  camDetailEl.textContent = `${effectiveProfile.kelas_jabatan} • Pukul ${job.waktuScan}`;
+                }
               }
             })
           );
@@ -2231,7 +2270,89 @@
       }, 4000);
     }
 
+    // Notifikasi Mengambang Non-Blokir Khusus Mode Kamera HD (Tanpa Delay Scan Kartu Berikutnya)
+    function showCameraFloatNotif(type, badgeText, namaUser, detailText, isLate = false, rawCode = "") {
+      const wrap = document.getElementById("cameraFloatNotif");
+      const card = document.getElementById("camNotifCard");
+      const circle = document.getElementById("camNotifIconCircle");
+      const icon = document.getElementById("camNotifIcon");
+      const badge = document.getElementById("camNotifBadge");
+      const lateTag = document.getElementById("camNotifLateTag");
+      const nameEl = document.getElementById("camNotifName");
+      const detailEl = document.getElementById("camNotifDetail");
+
+      if (!wrap || !card) return;
+      activeNotifCode = rawCode;
+
+      nameEl.textContent = namaUser;
+      detailEl.textContent = detailText;
+      badge.textContent = badgeText;
+
+      if (lateTag) {
+        lateTag.classList.toggle("hidden", !isLate);
+      }
+
+      if (type === "error") {
+        card.className = "bg-rose-950/95 backdrop-blur-md border-2 border-rose-500 rounded-2xl px-3.5 py-2.5 shadow-2xl flex items-center gap-3 cam-toast-enter";
+        circle.className = "w-10 h-10 rounded-xl bg-rose-500 text-white flex items-center justify-center text-lg shrink-0 shadow";
+        icon.className = "fa-solid fa-xmark";
+        badge.className = "inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-rose-500/25 text-rose-200";
+      } else if (type === "out") {
+        card.className = "bg-slate-950/95 backdrop-blur-md border-2 border-blue-400 rounded-2xl px-3.5 py-2.5 shadow-2xl flex items-center gap-3 cam-toast-enter";
+        circle.className = "w-10 h-10 rounded-xl bg-blue-500 text-white flex items-center justify-center text-lg shrink-0 shadow";
+        icon.className = "fa-solid fa-right-from-bracket";
+        badge.className = "inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-blue-500/20 text-blue-300";
+      } else if (isLate) {
+        card.className = "bg-slate-950/95 backdrop-blur-md border-2 border-amber-400 rounded-2xl px-3.5 py-2.5 shadow-2xl flex items-center gap-3 cam-toast-enter";
+        circle.className = "w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center text-lg shrink-0 shadow";
+        icon.className = "fa-solid fa-clock";
+        badge.className = "inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-300";
+      } else {
+        card.className = "bg-slate-950/95 backdrop-blur-md border-2 border-emerald-400 rounded-2xl px-3.5 py-2.5 shadow-2xl flex items-center gap-3 cam-toast-enter";
+        circle.className = "w-10 h-10 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center text-lg shrink-0 shadow";
+        icon.className = "fa-solid fa-check";
+        badge.className = "inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-500/20 text-emerald-300";
+      }
+
+      // Reset animasi tiap kali kartu baru dipindai agar langsung responsif
+      card.classList.remove("cam-toast-enter");
+      void card.offsetWidth;
+      card.classList.add("cam-toast-enter");
+      wrap.classList.remove("hidden");
+
+      const duration = type === "error"
+        ? CAMERA_NOTIF_DURATION_ERROR_MS
+        : (isLate ? CAMERA_NOTIF_DURATION_LATE_MS : CAMERA_NOTIF_DURATION_SUCCESS_MS);
+
+      if (camNotifTimeout) clearTimeout(camNotifTimeout);
+      camNotifTimeout = setTimeout(() => {
+        hideCameraFloatNotif();
+      }, duration);
+    }
+
+    function hideCameraFloatNotif() {
+      const wrap = document.getElementById("cameraFloatNotif");
+      if (wrap) wrap.classList.add("hidden");
+      if (camNotifTimeout) {
+        clearTimeout(camNotifTimeout);
+        camNotifTimeout = null;
+      }
+    }
+
     function showSuccessModal(mode, namaUser, detailText, lateInfo = { isLate: false, text: "" }, subInfoText = "", rawCode = "", isPulangAwal = false) {
+      const isLate = Boolean(lateInfo && lateInfo.isLate) || String(detailText).toLowerCase().includes("terlambat");
+
+      // Khusus Mode Kamera HD: gunakan notifikasi mengambang non-blokir tanpa pop-up layar penuh
+      if (deviceMode === "CAMERA") {
+        const camType = mode === "OUT" ? "out" : "in";
+        const camBadge = mode === "OUT"
+          ? (isPulangAwal ? "PULANG AWAL BERHASIL" : "ABSEN PULANG BERHASIL")
+          : "ABSEN MASUK BERHASIL";
+        const camDetail = subInfoText ? `${subInfoText} • ${detailText}` : detailText;
+        showCameraFloatNotif(camType, camBadge, namaUser, camDetail, isLate && mode === "IN", rawCode);
+        return;
+      }
+
       const overlay = document.getElementById("notifOverlay");
       const card = document.getElementById("notifCard");
       const circle = document.getElementById("notifIconCircle");
@@ -2243,7 +2364,6 @@
       const lateNoteEl = document.getElementById("notifLateNote");
 
       activeNotifCode = rawCode;
-      const isLate = Boolean(lateInfo && lateInfo.isLate) || String(detailText).toLowerCase().includes("terlambat");
       nameEl.textContent = namaUser;
       detailEl.textContent = detailText;
 
@@ -2290,18 +2410,19 @@
       overlay.classList.remove("hidden");
       overlay.classList.add("flex");
 
-      const isCamMode = deviceMode === "CAMERA";
-      const displayDuration = isLate
-        ? (isCamMode ? CAMERA_NOTIF_DURATION_LATE_MS : NOTIF_DURATION_LATE_MS)
-        : (isCamMode ? CAMERA_NOTIF_DURATION_SUCCESS_MS : NOTIF_DURATION_SUCCESS_MS);
-
       if (notifTimeout) clearTimeout(notifTimeout);
       notifTimeout = setTimeout(() => {
         hideNotifOverlay();
-      }, displayDuration);
+      }, isLate ? NOTIF_DURATION_LATE_MS : NOTIF_DURATION_SUCCESS_MS);
     }
 
     function showErrorModal(displayTitle, errorMsg, rawCode = "") {
+      // Khusus Mode Kamera HD: tampilkan banner mengambang tanpa menghalangi kartu berikutnya
+      if (deviceMode === "CAMERA") {
+        showCameraFloatNotif("error", "ABSENSI GAGAL", displayTitle, errorMsg, false, rawCode);
+        return;
+      }
+
       const overlay = document.getElementById("notifOverlay");
       const card = document.getElementById("notifCard");
       const circle = document.getElementById("notifIconCircle");
@@ -2336,14 +2457,10 @@
       overlay.classList.remove("hidden");
       overlay.classList.add("flex");
 
-      const errorDuration = deviceMode === "CAMERA"
-        ? CAMERA_NOTIF_DURATION_ERROR_MS
-        : NOTIF_DURATION_ERROR_MS;
-
       if (notifTimeout) clearTimeout(notifTimeout);
       notifTimeout = setTimeout(() => {
         hideNotifOverlay();
-      }, errorDuration);
+      }, NOTIF_DURATION_ERROR_MS);
     }
 
     function hideNotifOverlay() {
