@@ -45,7 +45,7 @@
         </div>
         <div>
           <h1 class="font-extrabold text-sm sm:text-base leading-tight">Scanner Absensi Live</h1>
-          <p class="text-[11px] text-emerald-400 font-semibold">SMP Pembangunan • Siswa, Guru &amp; Kepsek • Ultra-Fast Scan</p>
+          <p class="text-[11px] text-emerald-400 font-semibold">SMP Pembangunan • Siswa, Guru &amp; Kepsek • Server-Time Sync</p>
         </div>
       </div>
       <div class="flex items-center gap-1.5">
@@ -87,13 +87,19 @@
       <span id="offlinePendingCount" class="shrink-0 font-mono text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/25 text-amber-300">0 antrean</span>
     </div>
 
-    <!-- Baris Atas: Info Jadwal + Mode Masuk/Pulang -->
+    <!-- Baris Atas: Info Jadwal + Jam Server + Mode Masuk/Pulang -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
       <div class="lg:col-span-6 bg-slate-900/90 border border-slate-800 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-[11px]">
         <div class="flex items-center gap-2 text-slate-300 min-w-0">
           <i class="fa-regular fa-clock text-emerald-400 shrink-0"></i>
-          <div id="scheduleInfoText" class="truncate leading-tight">
-            Siswa: 07:00–14:00 • Guru: 07:00–13:30
+          <div class="min-w-0">
+            <div id="scheduleInfoText" class="truncate leading-tight">
+              Siswa: 07:00–14:00 • Guru: 07:00–13:30
+            </div>
+            <div class="flex items-center gap-1.5 mt-0.5 text-[10px]">
+              <span id="serverClockDisplay" class="font-mono font-bold text-emerald-300">--:--:-- WIB</span>
+              <span id="serverClockSyncBadge" class="px-1.5 py-0.2 rounded bg-slate-800 text-slate-400 font-semibold">Sinkronisasi server...</span>
+            </div>
           </div>
         </div>
         <button type="button" id="btnAutoModeToggle" onclick="toggleAutoMode()" class="shrink-0 px-2.5 py-1 rounded-full font-extrabold text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition">
@@ -353,7 +359,8 @@
     const DAILY_LOCK_PREFIX = "smp_pembangunan_absen_harian_";
     const OFFLINE_QUEUE_KEY = "smp_pembangunan_offline_sync_queue_v1";
     const USERS_CACHE_KEY = "smp_pembangunan_users_cache_v2";
-    const SCHEDULE_CACHE_KEY = "smp_pembangunan_schedule_cache_v2";
+    const SCHEDULE_CACHE_KEY = "smp_pembangunan_schedule_cache_v3";
+    const SERVER_OFFSET_KEY = "smp_pembangunan_supabase_time_offset_ms";
     const LIVE_POLL_INTERVAL_MS = 1800;
 
     // Durasi pop-up ringkas agar siap menerima siswa berikutnya seketika
@@ -367,6 +374,112 @@
     const SCANNER_BURST_GAP_MS = 55;
     const SCANNER_AUTO_FLUSH_MS = 35;
     const INPUT_AUTO_FLUSH_MS = 45;
+
+    // State Kalibrasi Waktu Server Supabase
+    let serverTimeOffsetMs = Number(localStorage.getItem(SERVER_OFFSET_KEY) || "0") || 0;
+    let isServerTimeSynced = false;
+
+    function getServerNow() {
+      return new Date(Date.now() + serverTimeOffsetMs);
+    }
+
+    function updateServerTimeFromHeader(responseObj, rttMs = 0) {
+      if (!responseObj || !responseObj.headers) return;
+      const dateHeader = responseObj.headers.get("date");
+      if (!dateHeader) return;
+      const serverMs = Date.parse(dateHeader);
+      if (isNaN(serverMs)) return;
+
+      // Kompensasi setengah waktu perjalanan jaringan (RTT / 2)
+      const estimatedNowServerMs = serverMs + Math.round(rttMs / 2);
+      serverTimeOffsetMs = estimatedNowServerMs - Date.now();
+      isServerTimeSynced = true;
+
+      try {
+        localStorage.setItem(SERVER_OFFSET_KEY, String(serverTimeOffsetMs));
+      } catch (e) {}
+
+      renderServerClockUI();
+      evaluateAutoScanMode();
+    }
+
+    async function syncServerTimeFromSupabase() {
+      if (!navigator.onLine) {
+        renderServerClockUI();
+        return;
+      }
+      try {
+        const t0 = performance.now();
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/`, {
+          method: "HEAD",
+          headers: { apikey: SUPABASE_API_KEY },
+          cache: "no-store"
+        });
+        const rtt = performance.now() - t0;
+        updateServerTimeFromHeader(res, rtt);
+      } catch (e) {
+        renderServerClockUI();
+      }
+    }
+
+    function getServerWibParts() {
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Asia/Jakarta",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false
+      }).formatToParts(getServerNow());
+
+      const map = {};
+      parts.forEach(p => { map[p.type] = p.value; });
+      return {
+        year: map.year || "2026",
+        month: map.month || "01",
+        day: map.day || "01",
+        hour: map.hour || "00",
+        minute: map.minute || "00",
+        second: map.second || "00"
+      };
+    }
+
+    function getCurrentWibMinutes() {
+      const p = getServerWibParts();
+      return (parseInt(p.hour, 10) * 60) + parseInt(p.minute, 10);
+    }
+
+    function getWibDayOfWeek() {
+      const dayStr = new Intl.DateTimeFormat("en-US", {
+        timeZone: "Asia/Jakarta",
+        weekday: "short"
+      }).format(getServerNow());
+      return dayStr === "Fri" ? 5 : 1;
+    }
+
+    function renderServerClockUI() {
+      const clockEl = document.getElementById("serverClockDisplay");
+      const badgeEl = document.getElementById("serverClockSyncBadge");
+      const p = getServerWibParts();
+
+      if (clockEl) {
+        clockEl.textContent = `${p.hour}:${p.minute}:${p.second} WIB`;
+      }
+      if (badgeEl) {
+        const diffSec = Math.round(Math.abs(serverTimeOffsetMs) / 1000);
+        if (isServerTimeSynced) {
+          badgeEl.className = "px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 font-semibold";
+          badgeEl.textContent = diffSec >= 5
+            ? `Server Sync (Koreksi ${diffSec}d)`
+            : "Server Sync OK";
+        } else {
+          badgeEl.className = "px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 font-semibold";
+          badgeEl.textContent = serverTimeOffsetMs !== 0 ? "Cache Server" : "Menunggu Server...";
+        }
+      }
+    }
 
     let scanMode = "IN";
     let deviceMode = "MULTI_SCANNER";
@@ -390,8 +503,7 @@
     };
 
     function buildDefaultGuruSchedule() {
-      const nowWib = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Jakarta" }));
-      const isJumat = nowWib.getDay() === 5;
+      const isJumat = getWibDayOfWeek() === 5;
       return {
         dateStr: getTodayWibDateStr(),
         jamMasuk: "07:00",
@@ -527,12 +639,8 @@
     }
 
     function getTodayWibDateStr() {
-      return new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Asia/Jakarta",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit"
-      }).format(new Date());
+      const p = getServerWibParts();
+      return `${p.year}-${p.month}-${p.day}`;
     }
 
     function loadScheduleCache() {
@@ -1014,12 +1122,10 @@
       }
     }
 
-    // Cek apakah string yang diketik scanner sudah persis cocok dengan ID terdaftar (Zero-Delay Trigger)
     function isExactRegisteredCode(val) {
       const clean = String(val || "").trim().toUpperCase();
       if (clean.length < 4) return false;
       if (!usersDirectoryMap[clean]) return false;
-      // Pastikan bukan awalan dari ID lain yang lebih panjang
       const hasLongerPrefixMatch = Object.keys(usersDirectoryMap).some(
         k => k.length > clean.length && k.startsWith(clean)
       );
@@ -1029,7 +1135,6 @@
     function setupHardwareScannerListener() {
       const multiInput = document.getElementById("multiScannerInput");
 
-      // Jaga fokus tetap pada #multiScannerInput saat klik di area kosong
       document.addEventListener("click", function(e) {
         if (deviceMode !== "MULTI_SCANNER") return;
         if (isModalOpen("configModal")) return;
@@ -1062,7 +1167,6 @@
           }
         });
 
-        // Fast-Trigger: Langsung eksekusi begitu ID cocok atau dalam 45ms setelah karakter terakhir
         multiInput.addEventListener("input", function() {
           if (inputAutoSubmitTimer) clearTimeout(inputAutoSubmitTimer);
           const now = Date.now();
@@ -1072,7 +1176,6 @@
           const currentVal = multiInput.value.trim();
           if (currentVal.length < 3) return;
 
-          // 1. Jika 2 scanner mengirim gabungan 2 ID sekaligus, langsung pecah & proses seketika
           const detected = extractScannedCodes(currentVal);
           if (detected.length >= 2) {
             multiInput.value = "";
@@ -1080,14 +1183,12 @@
             return;
           }
 
-          // 2. Jika ID persis cocok dengan database user & bukan prefix kode lain, langsung kirim 0ms!
           if (isExactRegisteredCode(currentVal)) {
             multiInput.value = "";
             processRawScannerPayload(currentVal, "Scanner Instan");
             return;
           }
 
-          // 3. Auto-flush cepat (45ms) untuk scanner tanpa akhiran Enter
           inputAutoSubmitTimer = setTimeout(function() {
             const val = multiInput.value.trim();
             if (val.length >= 4 && gap <= 95) {
@@ -1157,11 +1258,7 @@
     }
 
     function getTodayDateKey() {
-      const now = new Date();
-      const y = now.getFullYear();
-      const m = String(now.getMonth() + 1).padStart(2, "0");
-      const d = String(now.getDate()).padStart(2, "0");
-      return `${DAILY_LOCK_PREFIX}${y}-${m}-${d}`;
+      return `${DAILY_LOCK_PREFIX}${getTodayWibDateStr()}`;
     }
 
     function getDailyAttendanceRecord() {
@@ -1189,7 +1286,8 @@
       const normalizedCode = String(code || "").trim().toUpperCase();
       const records = getDailyAttendanceRecord();
       if (!records[normalizedCode]) records[normalizedCode] = {};
-      records[normalizedCode][mode] = infoText || new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+      const p = getServerWibParts();
+      records[normalizedCode][mode] = infoText || `${p.hour}:${p.minute}`;
       try {
         localStorage.setItem(getTodayDateKey(), JSON.stringify(records));
       } catch (e) {}
@@ -1215,8 +1313,9 @@
       } catch (e) {}
     }
 
-    window.addEventListener("online", () => {
+    window.addEventListener("online", async () => {
       updateNetworkUI();
+      await syncServerTimeFromSupabase();
       fetchTodayScheduleFromGas();
       syncUsersDirectoryFromSupabase();
       processSyncQueue();
@@ -1225,15 +1324,23 @@
 
     window.addEventListener("offline", () => {
       updateNetworkUI();
+      renderServerClockUI();
     });
 
-    document.addEventListener("DOMContentLoaded", () => {
+    document.addEventListener("DOMContentLoaded", async () => {
       if (!localStorage.getItem(GAS_URL_KEY) && DEFAULT_GAS_URL) {
         localStorage.setItem(GAS_URL_KEY, DEFAULT_GAS_URL);
       }
       const savedUrl = localStorage.getItem(GAS_URL_KEY) || DEFAULT_GAS_URL;
       document.getElementById("gasUrlInput").value = savedUrl;
       updateUrlAlertVisibility();
+
+      // Sinkronkan waktu server Supabase terlebih dahulu sebelum memuat jadwal
+      renderServerClockUI();
+      setInterval(renderServerClockUI, 1000);
+      await syncServerTimeFromSupabase();
+      setInterval(syncServerTimeFromSupabase, 60000);
+
       loadScheduleCache();
       loadUsersCache();
       loadOfflineQueue();
@@ -1300,7 +1407,21 @@
     }
 
     function timeToMinutes(hhmm) {
-      const match = String(hhmm || "00:00").match(/(\d{1,2}):(\d{2})/);
+      const str = String(hhmm || "").trim();
+      if (str.includes("T")) {
+        const d = new Date(str);
+        if (!isNaN(d.getTime())) {
+          const wibStr = new Intl.DateTimeFormat("en-GB", {
+            timeZone: "Asia/Jakarta",
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false
+          }).format(d);
+          const [wh, wm] = wibStr.split(":").map(Number);
+          return (wh * 60) + wm;
+        }
+      }
+      const match = str.match(/(\d{1,2})[:.](\d{2})/);
       if (!match) return 0;
       return (parseInt(match[1], 10) * 60) + parseInt(match[2], 10);
     }
@@ -1410,10 +1531,11 @@
       const earliestMasuk = Math.min(siswaMasuk, guruMasuk);
       const bukaMasukMinutes = Math.max(0, earliestMasuk - 120);
 
-      const siswaOffset = todayScheduleConfig.isPulangAwal ? 60 : 240;
-      const guruOffset = todayGuruScheduleConfig.isPulangAwal ? 45 : 90;
-      const bukaPulangSiswa = Math.max(bukaMasukMinutes + 60, siswaPulang - siswaOffset);
-      const bukaPulangGuru = Math.max(bukaMasukMinutes + 60, guruPulang - guruOffset);
+      // Buka mode pulang 30 menit sebelum jam pulang paling awal (15 menit saat pulang awal)
+      const siswaOffset = todayScheduleConfig.isPulangAwal ? 15 : 30;
+      const guruOffset = todayGuruScheduleConfig.isPulangAwal ? 15 : 30;
+      const bukaPulangSiswa = Math.max(bukaMasukMinutes + 120, siswaPulang - siswaOffset);
+      const bukaPulangGuru = Math.max(bukaMasukMinutes + 120, guruPulang - guruOffset);
       const bukaPulangMinutes = Math.min(bukaPulangSiswa, bukaPulangGuru);
 
       const infoEl = document.getElementById("scheduleInfoText");
@@ -1429,9 +1551,7 @@
 
       if (!isAutoScheduleMode) return;
 
-      const now = new Date();
-      const nowMinutes = (now.getHours() * 60) + now.getMinutes();
-
+      const nowMinutes = getCurrentWibMinutes();
       const targetMode = nowMinutes >= bukaPulangMinutes ? "OUT" : "IN";
       if (scanMode !== targetMode) {
         setScanMode(targetMode, false);
@@ -1785,7 +1905,6 @@
           if (!foundValue && typeof jsQR !== "undefined") {
             const vw = video.videoWidth;
             const vh = video.videoHeight;
-            // Area baca diperluas ke 82% & resolusi 640px agar QR kecil/miring tetap sensitif
             const cropSize = Math.min(vw, vh) * 0.82;
             const sx = (vw - cropSize) / 2;
             const sy = (vh - cropSize) / 2;
@@ -1890,13 +2009,11 @@
         : `${roleTag} • ${cleanCode}`;
       const displayTitleFull = formatUserDisplay(cleanCode, cachedProfile);
 
-      const nowObj = new Date();
-      const hh = String(nowObj.getHours()).padStart(2, "0");
-      const mm = String(nowObj.getMinutes()).padStart(2, "0");
-      const ss = String(nowObj.getSeconds()).padStart(2, "0");
-      const waktuScan = `${hh}:${mm}`;
-      const timeNow = `${hh}:${mm}:${ss}`;
-      const tanggalScan = `${nowObj.getFullYear()}-${String(nowObj.getMonth() + 1).padStart(2, "0")}-${String(nowObj.getDate()).padStart(2, "0")}`;
+      // Gunakan jam terkalibrasi dari server Supabase (WIB)
+      const wibParts = getServerWibParts();
+      const waktuScan = `${wibParts.hour}:${wibParts.minute}`;
+      const timeNow = `${wibParts.hour}:${wibParts.minute}:${wibParts.second}`;
+      const tanggalScan = `${wibParts.year}-${wibParts.month}-${wibParts.day}`;
 
       if (hasAttendedToday(cleanCode, scanMode)) {
         recentSubmittedMap.set(codeModeKey, nowMs);
@@ -2373,6 +2490,7 @@
 
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
+        syncServerTimeFromSupabase();
         if (syncQueue.length > 0) processSyncQueue();
         fetchLiveAttendanceFeed(false);
         keepScannerInputFocused();
@@ -2380,6 +2498,7 @@
     });
 
     window.addEventListener("focus", () => {
+      syncServerTimeFromSupabase();
       if (syncQueue.length > 0) processSyncQueue();
       fetchLiveAttendanceFeed(false);
       keepScannerInputFocused();
@@ -2418,12 +2537,8 @@
         updateNetworkUI();
         mergeSupabaseScanLogsFeed(Array.isArray(data) ? data : []);
 
-        const nowStr = new Date().toLocaleTimeString("id-ID", {
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit"
-        });
-        if (updEl) updEl.textContent = `Supabase Live • ${nowStr}`;
+        const p = getServerWibParts();
+        if (updEl) updEl.textContent = `Supabase Live • ${p.hour}:${p.minute}:${p.second}`;
         if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping";
       } catch (e) {
         updateNetworkUI();
