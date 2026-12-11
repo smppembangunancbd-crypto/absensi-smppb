@@ -290,24 +290,43 @@
 
         <!-- Live Feed Kehadiran Hari Ini -->
         <div class="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
-          <div class="px-4 py-2.5 border-b border-slate-800 flex flex-wrap justify-between items-center gap-2">
-            <div class="flex items-center gap-2">
-              <span id="liveDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
-              <h3 class="text-xs font-extrabold text-slate-200">Live Feed Kehadiran Hari Ini</h3>
+          <div class="px-4 py-2.5 border-b border-slate-800 space-y-2">
+            <div class="flex flex-wrap justify-between items-center gap-2">
+              <div class="flex items-center gap-2">
+                <span id="liveDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+                <h3 class="text-xs font-extrabold text-slate-200">Live Feed Kehadiran Hari Ini</h3>
+              </div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span id="syncStatusBadge" class="hidden text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 animate-pulse">Sync 0...</span>
+                <span id="liveLastUpdate" class="text-[10px] font-mono text-emerald-300">Menghubungkan...</span>
+                <button type="button" id="btnRetryGas" onclick="triggerManualRetryGas()" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-amber-500/20 border border-slate-700 text-slate-300 text-[10px] font-extrabold inline-flex items-center gap-1 transition" title="Kirim ulang log gagal (GAS_REJECTED) ke Google Sheets">
+                  <i id="retryGasIcon" class="fa-solid fa-cloud-arrow-up"></i>
+                  <span id="retryGasLabel">Retry GAS</span>
+                </button>
+                <button type="button" onclick="fetchLiveAttendanceFeed(true)" class="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]" title="Segarkan Sekarang">
+                  <i id="liveRefreshIcon" class="fa-solid fa-arrows-rotate"></i>
+                </button>
+                <span id="scanCounterBadge" class="text-[11px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">0 log</span>
+              </div>
             </div>
-            <div class="flex items-center gap-1.5 flex-wrap">
-              <span id="syncStatusBadge" class="hidden text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 animate-pulse">Sync 0...</span>
-              <span id="liveLastUpdate" class="text-[10px] font-mono text-emerald-300">Menghubungkan...</span>
-              <button type="button" id="btnRetryGas" onclick="triggerManualRetryGas()" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-amber-500/20 border border-slate-700 text-slate-300 text-[10px] font-extrabold inline-flex items-center gap-1 transition" title="Kirim ulang log gagal (GAS_REJECTED) ke Google Sheets">
-                <i id="retryGasIcon" class="fa-solid fa-cloud-arrow-up"></i>
-                <span id="retryGasLabel">Retry GAS</span>
-              </button>
-              <button type="button" onclick="fetchLiveAttendanceFeed(true)" class="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]" title="Segarkan Sekarang">
-                <i id="liveRefreshIcon" class="fa-solid fa-arrows-rotate"></i>
-              </button>
-              <span id="scanCounterBadge" class="text-[11px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">0 log</span>
+
+            <!-- Filter Slot Scanner 1 / Scanner 2 -->
+            <div class="flex items-center justify-between gap-2 pt-0.5">
+              <div class="inline-flex items-center gap-1 bg-slate-950/90 p-1 rounded-xl border border-slate-800 text-[10px] font-extrabold">
+                <button type="button" id="filterSlotAll" onclick="setHistorySlotFilter('ALL')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white transition">
+                  Semua
+                </button>
+                <button type="button" id="filterSlot1" onclick="setHistorySlotFilter(1)" class="px-2.5 py-1 rounded-lg text-emerald-300 hover:bg-emerald-500/15 transition">
+                  Scanner 1
+                </button>
+                <button type="button" id="filterSlot2" onclick="setHistorySlotFilter(2)" class="px-2.5 py-1 rounded-lg text-cyan-300 hover:bg-cyan-500/15 transition">
+                  Scanner 2
+                </button>
+              </div>
+              <span id="historySlotSummary" class="text-[10px] font-mono text-slate-400 truncate">S1: 0 • S2: 0</span>
             </div>
           </div>
+
           <div id="sessionHistoryList" class="divide-y divide-slate-800/80 max-h-56 lg:max-h-[340px] overflow-y-auto text-xs">
             <div class="p-4 text-center text-slate-500">Memuat data kehadiran hari ini dari Supabase...</div>
           </div>
@@ -336,15 +355,20 @@
     </div>
   </div>
 
-  <!-- Modal Pilih & Tetapkan Peran Scanner 1 / Scanner 2 -->
+  <!-- Modal Pilih, Tukar & Tetapkan Peran Scanner 1 / Scanner 2 -->
   <div id="serialPickerModal" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl">
-      <div class="flex justify-between items-center pb-2.5 border-b border-slate-800">
+      <div class="flex justify-between items-center gap-2 pb-2.5 border-b border-slate-800">
         <div>
           <h3 class="font-extrabold text-sm text-white"><i class="fa-solid fa-sliders text-cyan-400 mr-1.5"></i> Peran Perangkat Scanner 1 / Scanner 2</h3>
-          <p class="text-[11px] text-slate-400 mt-0.5">Tetapkan perangkat serial sebagai <span class="text-emerald-300 font-bold">Scanner 1</span> atau <span class="text-cyan-300 font-bold">Scanner 2</span>. Perangkat terpasang bertanda <span class="text-emerald-300 font-bold">PAIRED</span>.</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Tetapkan atau tukar peran <span class="text-emerald-300 font-bold">Scanner 1</span> &amp; <span class="text-cyan-300 font-bold">Scanner 2</span>. Perangkat terpasang bertanda <span class="text-emerald-300 font-bold">PAIRED</span>.</p>
         </div>
-        <button type="button" onclick="closeSerial2DevicePicker()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" onclick="swapSerialScannerRoles()" class="px-2.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 font-extrabold text-[11px] inline-flex items-center gap-1 transition" title="Tukar peran Scanner 1 dan Scanner 2">
+            <i class="fa-solid fa-arrow-right-arrow-left"></i> Tukar Peran
+          </button>
+          <button type="button" onclick="closeSerial2DevicePicker()" class="text-slate-400 hover:text-white p-1"><i class="fa-solid fa-xmark text-lg"></i></button>
+        </div>
       </div>
 
       <div id="serialDeviceList" class="space-y-2 max-h-72 overflow-y-auto text-xs">
@@ -354,10 +378,10 @@
       <div class="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-1.5 flex-wrap">
           <button type="button" onclick="pairAndConnectNewSerialDevice(1)" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[11px] inline-flex items-center gap-1.5 transition">
-            <i class="fa-solid fa-plus"></i> Tambah sebagai Scanner 1
+            <i class="fa-solid fa-plus"></i> Tambah Scanner 1
           </button>
           <button type="button" onclick="pairAndConnectNewSerialDevice(2)" class="px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold text-[11px] inline-flex items-center gap-1.5 transition">
-            <i class="fa-solid fa-plus"></i> Tambah sebagai Scanner 2
+            <i class="fa-solid fa-plus"></i> Tambah Scanner 2
           </button>
         </div>
         <button type="button" onclick="closeSerial2DevicePicker()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold">
@@ -429,6 +453,7 @@
       2: { port: null, reader: null, keepReading: false, lineBuffer: "", label: "" }
     };
     let serialPickerCandidates = [];
+    let historySlotFilter = "ALL"; // "ALL" | 1 | 2
 
     function getWibNowParts() {
       const parts = new Intl.DateTimeFormat("en-GB", {
@@ -550,6 +575,43 @@
     let inputAutoSubmitTimer = null;
     let inputLastTypedTs = 0;
 
+    function detectSlotFromMetode(metodeText, fallbackSlot = 1) {
+      const m = String(metodeText || "").toUpperCase();
+      if (m.includes("SCANNER 2") || m.includes("SERIAL-2") || m.includes("COM2")) {
+        return 2;
+      }
+      if (m.includes("SCANNER 1") || m.includes("SERIAL-1") || m.includes("HID")) {
+        return 1;
+      }
+      return fallbackSlot === 2 ? 2 : 1;
+    }
+
+    function setHistorySlotFilter(filterVal) {
+      historySlotFilter = (filterVal === 1 || filterVal === 2) ? filterVal : "ALL";
+      const btnAll = document.getElementById("filterSlotAll");
+      const btn1 = document.getElementById("filterSlot1");
+      const btn2 = document.getElementById("filterSlot2");
+
+      if (btnAll) {
+        btnAll.className = historySlotFilter === "ALL"
+          ? "px-2.5 py-1 rounded-lg bg-slate-800 text-white transition"
+          : "px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition";
+      }
+      if (btn1) {
+        btn1.className = historySlotFilter === 1
+          ? "px-2.5 py-1 rounded-lg bg-emerald-600 text-white transition"
+          : "px-2.5 py-1 rounded-lg text-emerald-300 hover:bg-emerald-500/15 transition";
+      }
+      if (btn2) {
+        btn2.className = historySlotFilter === 2
+          ? "px-2.5 py-1 rounded-lg bg-cyan-600 text-white transition"
+          : "px-2.5 py-1 rounded-lg text-cyan-300 hover:bg-cyan-500/15 transition";
+      }
+
+      renderHistoryList();
+      keepScannerInputFocused();
+    }
+
     function loadPairedSerialRegistry() {
       try {
         const raw = localStorage.getItem(PAIRED_SERIAL_DEVICES_KEY);
@@ -627,6 +689,57 @@
         if (label) list[idx].label = label;
         savePairedSerialRegistry(list);
       }
+    }
+
+    async function swapSerialScannerRoles() {
+      const list = loadPairedSerialRegistry();
+      const map = loadSerialRoleAssignments();
+      const allKeys = new Set([
+        ...Object.keys(map),
+        ...list.map(i => i.fingerprint).filter(Boolean)
+      ]);
+
+      let anyChanged = false;
+      allKeys.forEach(fp => {
+        const currentRole = map[fp] || (list.find(i => i.fingerprint === fp)?.role) || 2;
+        const nextRole = currentRole === 1 ? 2 : 1;
+        map[fp] = nextRole;
+        const regItem = list.find(i => i.fingerprint === fp);
+        if (regItem) regItem.role = nextRole;
+        anyChanged = true;
+      });
+
+      if (!anyChanged) {
+        await renderSerial2DevicePicker();
+        return;
+      }
+
+      saveSerialRoleAssignments(map);
+      savePairedSerialRegistry(list);
+
+      const prevPort1 = serialSessions[1].port;
+      const prevPort2 = serialSessions[2].port;
+
+      await disconnectAllSerialScanners();
+
+      if (prevPort2 && prevPort1 && prevPort2 !== prevPort1) {
+        await connectSerialScannerBySlot(1, prevPort2, 0);
+        await connectSerialScannerBySlot(2, prevPort1, 1);
+      } else if (prevPort1 && !prevPort2) {
+        await connectSerialScannerBySlot(2, prevPort1, 0);
+      } else if (prevPort2 && !prevPort1) {
+        await connectSerialScannerBySlot(1, prevPort2, 0);
+      } else {
+        updateSerialConnectionUI();
+      }
+
+      await renderSerial2DevicePicker();
+      showResult(
+        "success",
+        "PERAN DITUKAR",
+        "Peran Scanner 1 & Scanner 2 Berhasil Ditukar",
+        "Penetapan peran serial telah dibalik dan disesuaikan dengan port aktif."
+      );
     }
 
     function formatSerialDeviceLabel(info, index = 0) {
@@ -773,7 +886,7 @@
           listEl.innerHTML = `
             <div class="p-4 rounded-xl bg-slate-950/80 border border-slate-800 text-center space-y-2">
               <p class="text-slate-300 font-bold">Belum ada perangkat serial terdeteksi</p>
-              <p class="text-[11px] text-slate-400">Klik <b>Tambah sebagai Scanner 1</b> atau <b>Tambah sebagai Scanner 2</b> di bawah.</p>
+              <p class="text-[11px] text-slate-400">Klik <b>Tambah Scanner 1</b> atau <b>Tambah Scanner 2</b> di bawah.</p>
             </div>
           `;
           return;
@@ -1011,7 +1124,6 @@
       try {
         const selectedPort = targetPort || await navigator.serial.requestPort();
 
-        // Jika port yang sama sedang dipakai di slot lain, putuskan slot lain dulu
         if (serialSessions[otherSlot].port === selectedPort) {
           await disconnectSerialSlot(otherSlot, false);
         }
@@ -1856,7 +1968,8 @@
             true,
             job.logId,
             job.isLate ? (isOfflineNow ? "TERLAMBAT (OFFLINE)" : "TERLAMBAT") : (isOfflineNow ? "Antrean Offline" : "Menyimpan..."),
-            job.code
+            job.code,
+            job.scannerSlot || 1
           );
         });
         processSyncQueue();
@@ -2490,6 +2603,7 @@
       const waktuScan = `${wibParts.hour}:${wibParts.minute}`;
       const timeNow = `${wibParts.hour}:${wibParts.minute}:${wibParts.second}`;
       const tanggalScan = `${wibParts.year}-${wibParts.month}-${wibParts.day}`;
+      const resolvedSlot = scannerSlot === 2 ? 2 : 1;
 
       if (hasAttendedToday(cleanCode, scanMode)) {
         recentSubmittedMap.set(codeModeKey, nowMs);
@@ -2577,13 +2691,14 @@
         true,
         logId,
         lateInfo.isLate ? "TERLAMBAT" : (isOfflineNow ? "Offline" : "Menyimpan..."),
-        cleanCode
+        cleanCode,
+        resolvedSlot
       );
 
       syncQueue.push({
         logId,
         code: cleanCode,
-        scannerSlot,
+        scannerSlot: resolvedSlot,
         role: isGuru ? "GURU" : "SISWA",
         mode: scanMode,
         modeLabel,
@@ -3086,6 +3201,7 @@
         const jamWib = formatIsoToWibHHMM(row.created_at) || "00:00";
         const statusWa = String(row.wa_status || "").trim();
         const statusGas = String(row.gsheet_status || "").trim();
+        const detectedSlot = detectSlotFromMetode(metode, 1);
 
         if (statusGas.startsWith("GAS_REJECTED") || statusGas.startsWith("ERROR") || statusGas.startsWith("HTTP_")) {
           rejectedCount++;
@@ -3124,6 +3240,7 @@
           id: keyUnique,
           rawCode: idUser,
           mode: mode,
+          scannerSlot: detectedSlot,
           sortTime: row.created_at || jamWib,
           time: jamWib,
           title: titleDisplay,
@@ -3154,14 +3271,33 @@
 
     function renderHistoryList() {
       const container = document.getElementById("sessionHistoryList");
-      document.getElementById("scanCounterBadge").textContent = `${sessionLogs.length} log`;
+      const summaryEl = document.getElementById("historySlotSummary");
+      const s1Count = sessionLogs.filter(i => (i.scannerSlot || 1) === 1).length;
+      const s2Count = sessionLogs.filter(i => (i.scannerSlot || 1) === 2).length;
+      if (summaryEl) {
+        summaryEl.textContent = `S1: ${s1Count} • S2: ${s2Count}`;
+      }
 
-      if (sessionLogs.length === 0) {
-        container.innerHTML = `<div class="p-4 text-center text-slate-500">Belum ada data kehadiran hari ini di Supabase.</div>`;
+      const visibleLogs = historySlotFilter === "ALL"
+        ? sessionLogs
+        : sessionLogs.filter(item => (item.scannerSlot || 1) === historySlotFilter);
+
+      document.getElementById("scanCounterBadge").textContent = `${visibleLogs.length} log`;
+
+      if (visibleLogs.length === 0) {
+        const emptyMsg = historySlotFilter === "ALL"
+          ? "Belum ada data kehadiran hari ini di Supabase."
+          : `Belum ada log kehadiran untuk Scanner ${historySlotFilter} hari ini.`;
+        container.innerHTML = `<div class="p-4 text-center text-slate-500">${emptyMsg}</div>`;
         return;
       }
 
-      container.innerHTML = sessionLogs.map(item => {
+      container.innerHTML = visibleLogs.map(item => {
+        const slotNum = item.scannerSlot === 2 ? 2 : 1;
+        const slotBadgeHtml = slotNum === 2
+          ? `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/35 shrink-0">SCANNER 2</span>`
+          : `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 shrink-0">SCANNER 1</span>`;
+
         const isLate = String(item.statusLabel || "").startsWith("TERLAMBAT");
         const isOut = item.mode === "OUT" || String(item.statusLabel || "").startsWith("PULANG");
         const badgeColor = !item.ok
@@ -3174,9 +3310,12 @@
 
         return `
           <div class="px-4 py-2.5 flex items-center justify-between gap-2 ${item.isNew ? 'new-live-row' : ''}">
-            <div class="min-w-0">
-              <p class="font-bold text-slate-200 truncate">${item.title}</p>
-              <p class="text-[11px] ${isLate ? 'text-amber-200/85' : 'text-slate-400'} truncate">${item.detail}</p>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5">
+                ${slotBadgeHtml}
+                <p class="font-bold text-slate-200 truncate">${item.title}</p>
+              </div>
+              <p class="text-[11px] ${isLate ? 'text-amber-200/85' : 'text-slate-400'} truncate mt-0.5">${item.detail}</p>
             </div>
             <div class="text-right shrink-0">
               <span class="font-mono text-[11px] text-slate-300 block">${item.time}</span>
@@ -3189,12 +3328,13 @@
       sessionLogs.forEach(item => { item.isNew = false; });
     }
 
-    function prependHistory(time, title, detail, ok, logId, initialStatusLabel = "Menyimpan...", rawCode = "") {
+    function prependHistory(time, title, detail, ok, logId, initialStatusLabel = "Menyimpan...", rawCode = "", scannerSlot = 1) {
       const codeMatch = rawCode || String(title).replace("ID:", "").trim();
       sessionLogs.unshift({
         id: logId,
         rawCode: codeMatch,
         mode: scanMode,
+        scannerSlot: scannerSlot === 2 ? 2 : 1,
         isOptimistic: true,
         sortTime: time,
         time,
