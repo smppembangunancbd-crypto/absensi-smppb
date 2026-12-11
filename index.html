@@ -36,306 +36,387 @@
 </head>
 <body class="bg-slate-950 text-white min-h-screen flex flex-col justify-between">
 
-  <!-- Header -->
-  <header class="bg-slate-900 border-b border-slate-800 px-4 py-3.5 sticky top-0 z-30">
-    <div class="max-w-lg lg:max-w-6xl mx-auto flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2.5">
-        <div class="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center text-slate-950 font-extrabold text-lg">
-          <i class="fa-solid fa-qrcode"></i>
+  <!-- HALAMAN LOGIN (Tampil Pertama Sebelum Aplikasi Dibuka) -->
+  <div id="loginGate" class="fixed inset-0 z-[100] bg-slate-950 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5">
+      <div class="text-center space-y-2">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-500 text-slate-950 flex items-center justify-center text-2xl font-extrabold shadow-lg shadow-emerald-500/20">
+          <i class="fa-solid fa-shield-halved"></i>
         </div>
         <div>
-          <h1 class="font-extrabold text-sm sm:text-base leading-tight">Scanner Absensi Live</h1>
-          <p class="text-[11px] text-emerald-400 font-semibold">SMP Pembangunan • Siswa, Guru &amp; Kepsek</p>
+          <h1 class="text-lg font-extrabold text-white tracking-tight">Login Scanner Absensi</h1>
+          <p class="text-xs text-emerald-400 font-semibold">SMP Pembangunan • Akses Terbatas Petugas</p>
         </div>
       </div>
-      <div class="flex items-center gap-1.5">
-        <span id="networkStatusPill" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-bold text-emerald-300" title="Status Koneksi Internet">
-          <span id="networkStatusDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
-          <span id="networkStatusText">Online</span>
-        </span>
-        <span id="activeDevicePill" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-[11px] font-bold text-emerald-300">
-          <i class="fa-solid fa-bolt"></i> 2 Scanner Turbo
-        </span>
-        <button type="button" id="btnAudio" onclick="toggleSound()" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs font-bold" title="Suara Notifikasi">
-          <i class="fa-solid fa-volume-high"></i>
-        </button>
-        <button type="button" onclick="toggleConfigModal()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5">
-          <i class="fa-solid fa-link"></i> URL GAS
-        </button>
+
+      <div id="loginErrorAlert" class="hidden bg-rose-500/15 border border-rose-500/40 rounded-2xl px-3.5 py-2.5 text-xs text-rose-200 flex items-center gap-2.5">
+        <i class="fa-solid fa-circle-exclamation text-rose-400 shrink-0"></i>
+        <span id="loginErrorText">Username atau password salah!</span>
       </div>
-    </div>
-  </header>
 
-  <!-- Konten Utama -->
-  <main class="max-w-lg lg:max-w-6xl w-full mx-auto px-4 py-4 flex-1 space-y-3.5">
-
-    <!-- Peringatan URL GAS -->
-    <div id="alertNoUrl" class="hidden bg-amber-500/15 border border-amber-500/40 rounded-2xl p-3.5 text-xs text-amber-200 flex items-start gap-3">
-      <i class="fa-solid fa-triangle-exclamation text-amber-400 text-base mt-0.5"></i>
-      <div class="flex-1">
-        <p class="font-bold text-amber-300">URL Web App Google Apps Script Belum Diatur</p>
-        <p class="mt-0.5 leading-relaxed">Klik tombol <b>URL GAS</b> di kanan atas dan tempelkan link deployment <code>/exec</code> Anda.</p>
-      </div>
-    </div>
-
-    <!-- Banner Mode Offline -->
-    <div id="offlineBanner" class="hidden bg-amber-500/15 border border-amber-500/40 rounded-2xl px-3.5 py-2.5 text-xs text-amber-200 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-2.5">
-        <i class="fa-solid fa-wifi text-amber-400"></i>
-        <span><b>Mode Offline Aktif:</b> Hasil scan &amp; waktu absen tetap tersimpan lokal dan otomatis dikirim saat internet menyala kembali.</span>
-      </div>
-      <span id="offlinePendingCount" class="shrink-0 font-mono text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/25 text-amber-300">0 antrean</span>
-    </div>
-
-    <!-- Baris Atas: Jadwal Sederhana (05:00 Masuk / 09:00 Pulang) + Mode Masuk/Pulang -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
-      <div class="lg:col-span-6 bg-slate-900/90 border border-slate-800 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-        <div class="flex items-center gap-2 text-slate-300 min-w-0">
-          <i class="fa-regular fa-clock text-emerald-400 shrink-0"></i>
-          <div class="min-w-0">
-            <div id="scheduleInfoText" class="truncate leading-tight">
-              Masuk: <b>05:00 WIB</b> • Pulang: <b>09:00 WIB</b>
-            </div>
-            <div class="mt-0.5 text-[10px] font-mono font-bold text-emerald-300" id="wibClockDisplay">--:--:-- WIB</div>
+      <form onsubmit="handleLoginSubmit(event)" class="space-y-3.5">
+        <div class="space-y-1.5">
+          <label for="loginUsername" class="block text-xs font-bold text-slate-300">Username</label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 text-xs">
+              <i class="fa-solid fa-user"></i>
+            </span>
+            <input
+              type="text"
+              id="loginUsername"
+              autocomplete="username"
+              required
+              placeholder="Masukkan username..."
+              class="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/30"
+            />
           </div>
         </div>
-        <button type="button" id="btnAutoModeToggle" onclick="toggleAutoMode()" class="shrink-0 px-2.5 py-1 rounded-full font-extrabold text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition">
-          <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>AUTO: ON
+
+        <div class="space-y-1.5">
+          <label for="loginPassword" class="block text-xs font-bold text-slate-300">Password</label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 text-xs">
+              <i class="fa-solid fa-lock"></i>
+            </span>
+            <input
+              type="password"
+              id="loginPassword"
+              autocomplete="current-password"
+              required
+              placeholder="Masukkan password..."
+              class="w-full pl-9 pr-10 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/30"
+            />
+            <button
+              type="button"
+              onclick="toggleLoginPasswordVisibility()"
+              class="absolute inset-y-0 right-3 flex items-center text-slate-400 hover:text-slate-200 text-xs"
+              title="Tampilkan / Sembunyikan Password"
+            >
+              <i id="loginEyeIcon" class="fa-solid fa-eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-600/20 transition flex items-center justify-center gap-2"
+        >
+          <i class="fa-solid fa-right-to-bracket"></i> Masuk ke Aplikasi Scanner
+        </button>
+      </form>
+
+      <p class="text-center text-[11px] text-slate-500">
+        Sistem Presensi Digital • SMP Pembangunan
+      </p>
+    </div>
+  </div>
+
+  <!-- KONTEN APLIKASI UTAMA (Disembunyikan Sebelum Login Berhasil) -->
+  <div id="appContainer" class="hidden min-h-screen flex-col justify-between">
+    <!-- Header -->
+    <header class="bg-slate-900 border-b border-slate-800 px-4 py-3.5 sticky top-0 z-30">
+      <div class="max-w-lg lg:max-w-6xl mx-auto flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center text-slate-950 font-extrabold text-lg">
+            <i class="fa-solid fa-qrcode"></i>
+          </div>
+          <div>
+            <h1 class="font-extrabold text-sm sm:text-base leading-tight">Scanner Absensi Live</h1>
+            <p class="text-[11px] text-emerald-400 font-semibold">SMP Pembangunan • Siswa, Guru &amp; Kepsek</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span id="networkStatusPill" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-bold text-emerald-300" title="Status Koneksi Internet">
+            <span id="networkStatusDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span id="networkStatusText">Online</span>
+          </span>
+          <span id="activeDevicePill" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-[11px] font-bold text-emerald-300">
+            <i class="fa-solid fa-bolt"></i> 2 Scanner Turbo
+          </span>
+          <button type="button" id="btnAudio" onclick="toggleSound()" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs font-bold" title="Suara Notifikasi">
+            <i class="fa-solid fa-volume-high"></i>
+          </button>
+          <button type="button" onclick="toggleConfigModal()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5">
+            <i class="fa-solid fa-link"></i> URL GAS
+          </button>
+          <button type="button" onclick="handleLogout()" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-bold flex items-center gap-1.5" title="Kunci / Keluar Sesi">
+            <i class="fa-solid fa-right-from-bracket"></i> <span class="hidden sm:inline">Keluar</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Konten Utama -->
+    <main class="max-w-lg lg:max-w-6xl w-full mx-auto px-4 py-4 flex-1 space-y-3.5">
+
+      <!-- Peringatan URL GAS -->
+      <div id="alertNoUrl" class="hidden bg-amber-500/15 border border-amber-500/40 rounded-2xl p-3.5 text-xs text-amber-200 flex items-start gap-3">
+        <i class="fa-solid fa-triangle-exclamation text-amber-400 text-base mt-0.5"></i>
+        <div class="flex-1">
+          <p class="font-bold text-amber-300">URL Web App Google Apps Script Belum Diatur</p>
+          <p class="mt-0.5 leading-relaxed">Klik tombol <b>URL GAS</b> di kanan atas dan tempelkan link deployment <code>/exec</code> Anda.</p>
+        </div>
+      </div>
+
+      <!-- Banner Mode Offline -->
+      <div id="offlineBanner" class="hidden bg-amber-500/15 border border-amber-500/40 rounded-2xl px-3.5 py-2.5 text-xs text-amber-200 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <i class="fa-solid fa-wifi text-amber-400"></i>
+          <span><b>Mode Offline Aktif:</b> Hasil scan &amp; waktu absen tetap tersimpan lokal dan otomatis dikirim saat internet menyala kembali.</span>
+        </div>
+        <span id="offlinePendingCount" class="shrink-0 font-mono text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/25 text-amber-300">0 antrean</span>
+      </div>
+
+      <!-- Baris Atas: Jadwal Sederhana (05:00 Masuk / 09:00 Pulang) + Mode Masuk/Pulang -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div class="lg:col-span-6 bg-slate-900/90 border border-slate-800 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2 text-slate-300 min-w-0">
+            <i class="fa-regular fa-clock text-emerald-400 shrink-0"></i>
+            <div class="min-w-0">
+              <div id="scheduleInfoText" class="truncate leading-tight">
+                Masuk: <b>05:00 WIB</b> • Pulang: <b>09:00 WIB</b>
+              </div>
+              <div class="mt-0.5 text-[10px] font-mono font-bold text-emerald-300" id="wibClockDisplay">--:--:-- WIB</div>
+            </div>
+          </div>
+          <button type="button" id="btnAutoModeToggle" onclick="toggleAutoMode()" class="shrink-0 px-2.5 py-1 rounded-full font-extrabold text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition">
+            <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>AUTO: ON
+          </button>
+        </div>
+
+        <div class="lg:col-span-6 grid grid-cols-2 gap-2 bg-slate-900 p-1.5 rounded-2xl border border-slate-800">
+          <button type="button" id="btnModeIn" onclick="setScanMode('IN', true)" class="py-2.5 rounded-xl font-extrabold text-xs sm:text-sm bg-emerald-600 text-white shadow-lg transition flex items-center justify-center gap-2">
+            <i class="fa-solid fa-right-to-bracket"></i> ABSEN MASUK
+          </button>
+          <button type="button" id="btnModeOut" onclick="setScanMode('OUT', true)" class="py-2.5 rounded-xl font-extrabold text-xs sm:text-sm text-slate-400 hover:text-white transition flex items-center justify-center gap-2">
+            <i class="fa-solid fa-right-from-bracket"></i> ABSEN PULANG
+          </button>
+        </div>
+      </div>
+
+      <!-- Tombol Mode Perangkat -->
+      <div class="bg-slate-900 p-1.5 rounded-2xl border border-slate-800 grid grid-cols-2 gap-2">
+        <button type="button" id="btnDeviceMultiScanner" onclick="setDeviceMode('MULTI_SCANNER')" class="py-2.5 px-3 rounded-xl font-extrabold text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-barcode"></i> Mode 2 Scanner (Sensitivitas Tinggi)
+        </button>
+        <button type="button" id="btnDeviceCamera" onclick="setDeviceMode('CAMERA')" class="py-2.5 px-3 rounded-xl font-extrabold text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-camera"></i> Mode Kamera HD
         </button>
       </div>
 
-      <div class="lg:col-span-6 grid grid-cols-2 gap-2 bg-slate-900 p-1.5 rounded-2xl border border-slate-800">
-        <button type="button" id="btnModeIn" onclick="setScanMode('IN', true)" class="py-2.5 rounded-xl font-extrabold text-xs sm:text-sm bg-emerald-600 text-white shadow-lg transition flex items-center justify-center gap-2">
-          <i class="fa-solid fa-right-to-bracket"></i> ABSEN MASUK
-        </button>
-        <button type="button" id="btnModeOut" onclick="setScanMode('OUT', true)" class="py-2.5 rounded-xl font-extrabold text-xs sm:text-sm text-slate-400 hover:text-white transition flex items-center justify-center gap-2">
-          <i class="fa-solid fa-right-from-bracket"></i> ABSEN PULANG
-        </button>
-      </div>
-    </div>
+      <!-- Grid Utama -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
 
-    <!-- Tombol Mode Perangkat -->
-    <div class="bg-slate-900 p-1.5 rounded-2xl border border-slate-800 grid grid-cols-2 gap-2">
-      <button type="button" id="btnDeviceMultiScanner" onclick="setDeviceMode('MULTI_SCANNER')" class="py-2.5 px-3 rounded-xl font-extrabold text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition flex items-center justify-center gap-2">
-        <i class="fa-solid fa-barcode"></i> Mode 2 Scanner (Sensitivitas Tinggi)
-      </button>
-      <button type="button" id="btnDeviceCamera" onclick="setDeviceMode('CAMERA')" class="py-2.5 px-3 rounded-xl font-extrabold text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-2">
-        <i class="fa-solid fa-camera"></i> Mode Kamera HD
-      </button>
-    </div>
+        <!-- Kolom Kiri -->
+        <div class="lg:col-span-7 space-y-3.5">
+          <div id="cameraCard" class="bg-slate-900 rounded-2xl border-2 border-emerald-500/60 p-3.5 space-y-3 shadow-xl transition-colors">
 
-    <!-- Grid Utama -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-
-      <!-- Kolom Kiri -->
-      <div class="lg:col-span-7 space-y-3.5">
-        <div id="cameraCard" class="bg-slate-900 rounded-2xl border-2 border-emerald-500/60 p-3.5 space-y-3 shadow-xl transition-colors">
-
-          <!-- MODE 1 (DEFAULT): 2 SCANNER -->
-          <div id="multiScannerAreaWrapper" class="space-y-3">
-            <div class="bg-slate-950/85 border border-emerald-500/30 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
-              <div class="flex items-start gap-3 min-w-0 flex-1">
-                <div class="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-lg shrink-0">
-                  <i class="fa-solid fa-bolt"></i>
-                </div>
-                <div class="text-xs space-y-0.5">
-                  <div class="flex items-center gap-2">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                    <p class="font-extrabold text-emerald-300">Mode 2 Scanner Terpisah (HID + Web Serial COM)</p>
+            <!-- MODE 1 (DEFAULT): 2 SCANNER -->
+            <div id="multiScannerAreaWrapper" class="space-y-3">
+              <div class="bg-slate-950/85 border border-emerald-500/30 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-start gap-3 min-w-0 flex-1">
+                  <div class="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-lg shrink-0">
+                    <i class="fa-solid fa-bolt"></i>
                   </div>
-                  <p class="text-slate-400 leading-relaxed">Scanner 1 memakai jalur HID/tertetap &amp; Scanner 2 memakai jalur Web Serial COM terpisah agar pindaian bersamaan masuk ke slot yang tepat.</p>
-                </div>
-              </div>
-              <div class="flex items-center gap-1.5 shrink-0">
-                <button type="button" id="btnConnectSerial2" onclick="openSerial2DevicePicker()" class="px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold text-[11px] flex items-center gap-1.5 transition">
-                  <i class="fa-solid fa-sliders"></i> Atur / Hubungkan Scanner
-                </button>
-                <button type="button" id="btnDisconnectSerial2" onclick="disconnectAllSerialScanners()" class="hidden px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-rose-500/20 border border-slate-700 text-rose-300 font-bold text-[11px] transition" title="Putuskan Port Serial Scanner">
-                  <i class="fa-solid fa-plug-circle-xmark"></i>
-                </button>
-              </div>
-            </div>
-
-            <!-- Panel Status Terpisah Scanner 1 & Scanner 2 -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <!-- Kartu Scanner 1 -->
-              <div id="scannerCard1" class="bg-slate-950/90 border border-slate-800 rounded-2xl p-3 space-y-2 transition-all">
-                <div class="flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-2">
-                    <span id="scannerDot1" class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
-                    <span class="text-xs font-extrabold text-white tracking-wide">SCANNER 1</span>
-                  </div>
-                  <div class="flex items-center gap-1.5">
-                    <span id="scannerCount1" class="font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">0 scan</span>
-                    <span id="scannerBadge1" class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300">SIAP</span>
+                  <div class="text-xs space-y-0.5">
+                    <div class="flex items-center gap-2">
+                      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                      <p class="font-extrabold text-emerald-300">Mode 2 Scanner Terpisah (HID + Web Serial COM)</p>
+                    </div>
+                    <p class="text-slate-400 leading-relaxed">Scanner 1 memakai jalur HID/tertetap &amp; Scanner 2 memakai jalur Web Serial COM terpisah agar pindaian bersamaan masuk ke slot yang tepat.</p>
                   </div>
                 </div>
-                <div class="pt-0.5">
-                  <p id="scannerName1" class="text-xs font-bold text-slate-200 truncate">Menunggu pindaian...</p>
-                  <div class="flex items-center justify-between gap-2 mt-1 text-[11px] text-slate-400">
-                    <span id="scannerSub1" class="truncate">Jalur Utama • HID Keyboard</span>
-                    <span id="scannerTime1" class="font-mono text-[10px] text-slate-400 shrink-0">--:--:--</span>
-                  </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" id="btnConnectSerial2" onclick="openSerial2DevicePicker()" class="px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold text-[11px] flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-sliders"></i> Atur / Hubungkan Scanner
+                  </button>
+                  <button type="button" id="btnDisconnectSerial2" onclick="disconnectAllSerialScanners()" class="hidden px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-rose-500/20 border border-slate-700 text-rose-300 font-bold text-[11px] transition" title="Putuskan Port Serial Scanner">
+                    <i class="fa-solid fa-plug-circle-xmark"></i>
+                  </button>
                 </div>
               </div>
 
-              <!-- Kartu Scanner 2 -->
-              <div id="scannerCard2" class="bg-slate-950/90 border border-slate-800 rounded-2xl p-3 space-y-2 transition-all">
-                <div class="flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-2">
-                    <span id="scannerDot2" class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
-                    <span class="text-xs font-extrabold text-white tracking-wide">SCANNER 2</span>
+              <!-- Panel Status Terpisah Scanner 1 & Scanner 2 -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <!-- Kartu Scanner 1 -->
+                <div id="scannerCard1" class="bg-slate-950/90 border border-slate-800 rounded-2xl p-3 space-y-2 transition-all">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span id="scannerDot1" class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                      <span class="text-xs font-extrabold text-white tracking-wide">SCANNER 1</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <span id="scannerCount1" class="font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">0 scan</span>
+                      <span id="scannerBadge1" class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300">SIAP</span>
+                    </div>
                   </div>
-                  <div class="flex items-center gap-1.5">
-                    <span id="scannerCount2" class="font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">0 scan</span>
-                    <span id="scannerBadge2" class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300">COM SIAP</span>
+                  <div class="pt-0.5">
+                    <p id="scannerName1" class="text-xs font-bold text-slate-200 truncate">Menunggu pindaian...</p>
+                    <div class="flex items-center justify-between gap-2 mt-1 text-[11px] text-slate-400">
+                      <span id="scannerSub1" class="truncate">Jalur Utama • HID Keyboard</span>
+                      <span id="scannerTime1" class="font-mono text-[10px] text-slate-400 shrink-0">--:--:--</span>
+                    </div>
                   </div>
                 </div>
-                <div class="pt-0.5">
-                  <p id="scannerName2" class="text-xs font-bold text-slate-200 truncate">Port COM belum terhubung</p>
-                  <div class="flex items-center justify-between gap-2 mt-1 text-[11px] text-slate-400">
-                    <span id="scannerSub2" class="truncate">Jalur Terpisah • Web Serial API</span>
-                    <span id="scannerTime2" class="font-mono text-[10px] text-slate-400 shrink-0">--:--:--</span>
+
+                <!-- Kartu Scanner 2 -->
+                <div id="scannerCard2" class="bg-slate-950/90 border border-slate-800 rounded-2xl p-3 space-y-2 transition-all">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span id="scannerDot2" class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+                      <span class="text-xs font-extrabold text-white tracking-wide">SCANNER 2</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <span id="scannerCount2" class="font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">0 scan</span>
+                      <span id="scannerBadge2" class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300">COM SIAP</span>
+                    </div>
+                  </div>
+                  <div class="pt-0.5">
+                    <p id="scannerName2" class="text-xs font-bold text-slate-200 truncate">Port COM belum terhubung</p>
+                    <div class="flex items-center justify-between gap-2 mt-1 text-[11px] text-slate-400">
+                      <span id="scannerSub2" class="truncate">Jalur Terpisah • Web Serial API</span>
+                      <span id="scannerTime2" class="font-mono text-[10px] text-slate-400 shrink-0">--:--:--</span>
+                    </div>
                   </div>
                 </div>
+              </div>
+
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between text-[11px] text-slate-400">
+                  <span id="focusLockIndicator" class="inline-flex items-center gap-1.5 text-emerald-400 font-semibold">
+                    <i class="fa-solid fa-crosshairs"></i> Kursor Terkunci Siap Scan (Scanner 1)
+                  </span>
+                  <span id="lastHwSource" class="font-mono text-[10px] text-slate-500">Scanner 1 (HID) • Scanner 2 (Web Serial COM)</span>
+                </div>
+                <form onsubmit="handleMultiScannerInput(event)" class="flex gap-2">
+                  <input type="text" id="multiScannerInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Jalur Scanner 1 (HID) • Scanner 2 otomatis lewat Web Serial COM..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-800 border-2 border-emerald-500/40 text-white text-xs focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/40" />
+                  <button type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shrink-0">Kirim</button>
+                </form>
               </div>
             </div>
 
-            <div class="space-y-1.5">
-              <div class="flex items-center justify-between text-[11px] text-slate-400">
-                <span id="focusLockIndicator" class="inline-flex items-center gap-1.5 text-emerald-400 font-semibold">
-                  <i class="fa-solid fa-crosshairs"></i> Kursor Terkunci Siap Scan (Scanner 1)
+            <!-- MODE 2: KAMERA FULL HD -->
+            <div id="cameraAreaWrapper" class="hidden space-y-3">
+              <div class="flex items-center justify-between text-xs gap-2">
+                <span id="camStatusLabel" class="inline-flex items-center gap-1.5 font-bold text-emerald-400">
+                  <span id="camStatusDot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+                  <span id="camStatusText">Menyiapkan Kamera...</span>
                 </span>
-                <span id="lastHwSource" class="font-mono text-[10px] text-slate-500">Scanner 1 (HID) • Scanner 2 (Web Serial COM)</span>
-              </div>
-              <form onsubmit="handleMultiScannerInput(event)" class="flex gap-2">
-                <input type="text" id="multiScannerInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Jalur Scanner 1 (HID) • Scanner 2 otomatis lewat Web Serial COM..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-800 border-2 border-emerald-500/40 text-white text-xs focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/40" />
-                <button type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shrink-0">Kirim</button>
-              </form>
-            </div>
-          </div>
-
-          <!-- MODE 2: KAMERA FULL HD -->
-          <div id="cameraAreaWrapper" class="hidden space-y-3">
-            <div class="flex items-center justify-between text-xs gap-2">
-              <span id="camStatusLabel" class="inline-flex items-center gap-1.5 font-bold text-emerald-400">
-                <span id="camStatusDot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
-                <span id="camStatusText">Menyiapkan Kamera...</span>
-              </span>
-              <div class="flex items-center gap-1.5">
-                <span id="camResBadge" class="hidden font-mono text-[10px] font-bold px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">HD</span>
-                <select id="cameraSelect" onchange="startCamera()" class="bg-slate-800 border border-slate-700 text-slate-200 text-xs rounded-xl px-2.5 py-1.5 max-w-[170px] sm:max-w-[210px] truncate">
-                  <option value="">Memuat kamera...</option>
-                </select>
-              </div>
-            </div>
-
-            <!-- Kontainer Video -->
-            <div class="relative rounded-2xl overflow-hidden bg-black h-[280px] sm:h-[340px] flex items-center justify-center">
-              <video id="videoPreview" playsinline autoplay muted class="hidden"></video>
-              <canvas id="scanCanvas" class="hidden"></canvas>
-
-              <!-- Bingkai Target Scan Lebih Luas (82%) -->
-              <div id="scanTargetBox" class="hidden absolute inset-0 pointer-events-none flex items-center justify-center">
-                <div id="targetFrame" class="w-64 h-64 sm:w-72 sm:h-72 border-2 border-emerald-400/85 rounded-2xl relative shadow-[0_0_0_9999px_rgba(2,6,23,0.35)]">
-                  <div id="laserLine" class="scan-laser"></div>
+                <div class="flex items-center gap-1.5">
+                  <span id="camResBadge" class="hidden font-mono text-[10px] font-bold px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">HD</span>
+                  <select id="cameraSelect" onchange="startCamera()" class="bg-slate-800 border border-slate-700 text-slate-200 text-xs rounded-xl px-2.5 py-1.5 max-w-[170px] sm:max-w-[210px] truncate">
+                    <option value="">Memuat kamera...</option>
+                  </select>
                 </div>
               </div>
 
-              <div id="cameraPlaceholder" class="text-center p-6 space-y-2">
-                <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-2xl">
-                  <i class="fa-solid fa-camera"></i>
+              <!-- Kontainer Video -->
+              <div class="relative rounded-2xl overflow-hidden bg-black h-[280px] sm:h-[340px] flex items-center justify-center">
+                <video id="videoPreview" playsinline autoplay muted class="hidden"></video>
+                <canvas id="scanCanvas" class="hidden"></canvas>
+
+                <!-- Bingkai Target Scan Lebih Luas (82%) -->
+                <div id="scanTargetBox" class="hidden absolute inset-0 pointer-events-none flex items-center justify-center">
+                  <div id="targetFrame" class="w-64 h-64 sm:w-72 sm:h-72 border-2 border-emerald-400/85 rounded-2xl relative shadow-[0_0_0_9999px_rgba(2,6,23,0.35)]">
+                    <div id="laserLine" class="scan-laser"></div>
+                  </div>
                 </div>
-                <p class="text-xs text-slate-400">Tekan tombol di bawah untuk menyalakan kamera Full HD.</p>
+
+                <div id="cameraPlaceholder" class="text-center p-6 space-y-2">
+                  <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-2xl">
+                    <i class="fa-solid fa-camera"></i>
+                  </div>
+                  <p class="text-xs text-slate-400">Tekan tombol di bawah untuk menyalakan kamera Full HD.</p>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="startCamera()" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow transition flex items-center justify-center gap-1.5">
+                  <i class="fa-solid fa-play"></i> Nyalakan Kamera
+                </button>
+                <button type="button" onclick="stopCamera()" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition flex items-center justify-center gap-1.5">
+                  <i class="fa-solid fa-stop"></i> Hentikan Kamera
+                </button>
+              </div>
+
+              <!-- Input Manual NIS/NIP saat Mode Kamera -->
+              <div class="pt-2.5 border-t border-slate-800 space-y-1.5">
+                <span class="text-[11px] text-slate-400 block"><i class="fa-solid fa-keyboard text-emerald-400 mr-1"></i>Input Manual NIS / NIP</span>
+                <form onsubmit="handleManualInput(event)" class="flex gap-2">
+                  <input type="text" id="manualCodeInput" autocomplete="off" placeholder="Ketik NIS/NIP jika QR tidak terbaca..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                  <button type="submit" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shrink-0">Kirim</button>
+                </form>
               </div>
             </div>
 
-            <div class="grid grid-cols-2 gap-2">
-              <button type="button" onclick="startCamera()" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow transition flex items-center justify-center gap-1.5">
-                <i class="fa-solid fa-play"></i> Nyalakan Kamera
-              </button>
-              <button type="button" onclick="stopCamera()" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition flex items-center justify-center gap-1.5">
-                <i class="fa-solid fa-stop"></i> Hentikan Kamera
-              </button>
-            </div>
+          </div>
+        </div>
 
-            <!-- Input Manual NIS/NIP saat Mode Kamera -->
-            <div class="pt-2.5 border-t border-slate-800 space-y-1.5">
-              <span class="text-[11px] text-slate-400 block"><i class="fa-solid fa-keyboard text-emerald-400 mr-1"></i>Input Manual NIS / NIP</span>
-              <form onsubmit="handleManualInput(event)" class="flex gap-2">
-                <input type="text" id="manualCodeInput" autocomplete="off" placeholder="Ketik NIS/NIP jika QR tidak terbaca..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-                <button type="submit" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shrink-0">Kirim</button>
-              </form>
+        <!-- Kolom Kanan -->
+        <div class="lg:col-span-5 space-y-3.5">
+          <!-- Kartu Status Scan Terakhir -->
+          <div id="resultCard" class="bg-slate-900 rounded-2xl border border-slate-800 p-3.5 transition-all">
+            <div class="flex items-center gap-3">
+              <div id="resultIcon" class="w-11 h-11 rounded-xl bg-slate-800 text-slate-400 flex items-center justify-center text-lg shrink-0">
+                <i class="fa-solid fa-id-card"></i>
+              </div>
+              <div class="min-w-0 flex-1">
+                <span id="resultBadge" class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">MENUNGGU SCAN</span>
+                <h2 id="resultTitle" class="font-extrabold text-sm text-white truncate mt-0.5">Arahkan Scanner ke QR Code</h2>
+                <p id="resultDesc" class="text-xs text-slate-400 truncate">Otomatis tersimpan ke Supabase, WhatsApp &amp; Spreadsheet</p>
+              </div>
             </div>
           </div>
 
+          <!-- Live Feed Kehadiran Hari Ini -->
+          <div class="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
+            <div class="px-4 py-2.5 border-b border-slate-800 space-y-2">
+              <div class="flex flex-wrap justify-between items-center gap-2">
+                <div class="flex items-center gap-2">
+                  <span id="liveDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+                  <h3 class="text-xs font-extrabold text-slate-200">Live Feed Kehadiran Hari Ini</h3>
+                </div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span id="syncStatusBadge" class="hidden text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 animate-pulse">Sync 0...</span>
+                  <span id="liveLastUpdate" class="text-[10px] font-mono text-emerald-300">Menghubungkan...</span>
+                  <button type="button" id="btnRetryGas" onclick="triggerManualRetryGas()" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-amber-500/20 border border-slate-700 text-slate-300 text-[10px] font-extrabold inline-flex items-center gap-1 transition" title="Kirim ulang log gagal (GAS_REJECTED) ke Google Sheets">
+                    <i id="retryGasIcon" class="fa-solid fa-cloud-arrow-up"></i>
+                    <span id="retryGasLabel">Retry GAS</span>
+                  </button>
+                  <button type="button" onclick="fetchLiveAttendanceFeed(true)" class="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]" title="Segarkan Sekarang">
+                    <i id="liveRefreshIcon" class="fa-solid fa-arrows-rotate"></i>
+                  </button>
+                  <span id="scanCounterBadge" class="text-[11px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">0 log</span>
+                </div>
+              </div>
+
+              <!-- Filter Slot Scanner 1 / Scanner 2 -->
+              <div class="flex items-center justify-between gap-2 pt-0.5">
+                <div class="inline-flex items-center gap-1 bg-slate-950/90 p-1 rounded-xl border border-slate-800 text-[10px] font-extrabold">
+                  <button type="button" id="filterSlotAll" onclick="setHistorySlotFilter('ALL')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white transition">
+                    Semua
+                  </button>
+                  <button type="button" id="filterSlot1" onclick="setHistorySlotFilter(1)" class="px-2.5 py-1 rounded-lg text-emerald-300 hover:bg-emerald-500/15 transition">
+                    Scanner 1
+                  </button>
+                  <button type="button" id="filterSlot2" onclick="setHistorySlotFilter(2)" class="px-2.5 py-1 rounded-lg text-cyan-300 hover:bg-cyan-500/15 transition">
+                    Scanner 2
+                  </button>
+                </div>
+                <span id="historySlotSummary" class="text-[10px] font-mono text-slate-400 truncate">S1: 0 • S2: 0</span>
+              </div>
+            </div>
+
+            <div id="sessionHistoryList" class="divide-y divide-slate-800/80 max-h-56 lg:max-h-[340px] overflow-y-auto text-xs">
+              <div class="p-4 text-center text-slate-500">Memuat data kehadiran hari ini dari Supabase...</div>
+            </div>
+          </div>
         </div>
+
       </div>
 
-      <!-- Kolom Kanan -->
-      <div class="lg:col-span-5 space-y-3.5">
-        <!-- Kartu Status Scan Terakhir -->
-        <div id="resultCard" class="bg-slate-900 rounded-2xl border border-slate-800 p-3.5 transition-all">
-          <div class="flex items-center gap-3">
-            <div id="resultIcon" class="w-11 h-11 rounded-xl bg-slate-800 text-slate-400 flex items-center justify-center text-lg shrink-0">
-              <i class="fa-solid fa-id-card"></i>
-            </div>
-            <div class="min-w-0 flex-1">
-              <span id="resultBadge" class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">MENUNGGU SCAN</span>
-              <h2 id="resultTitle" class="font-extrabold text-sm text-white truncate mt-0.5">Arahkan Scanner ke QR Code</h2>
-              <p id="resultDesc" class="text-xs text-slate-400 truncate">Otomatis tersimpan ke Supabase, WhatsApp &amp; Spreadsheet</p>
-            </div>
-          </div>
-        </div>
-
-        <!-- Live Feed Kehadiran Hari Ini -->
-        <div class="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
-          <div class="px-4 py-2.5 border-b border-slate-800 space-y-2">
-            <div class="flex flex-wrap justify-between items-center gap-2">
-              <div class="flex items-center gap-2">
-                <span id="liveDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
-                <h3 class="text-xs font-extrabold text-slate-200">Live Feed Kehadiran Hari Ini</h3>
-              </div>
-              <div class="flex items-center gap-1.5 flex-wrap">
-                <span id="syncStatusBadge" class="hidden text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 animate-pulse">Sync 0...</span>
-                <span id="liveLastUpdate" class="text-[10px] font-mono text-emerald-300">Menghubungkan...</span>
-                <button type="button" id="btnRetryGas" onclick="triggerManualRetryGas()" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-amber-500/20 border border-slate-700 text-slate-300 text-[10px] font-extrabold inline-flex items-center gap-1 transition" title="Kirim ulang log gagal (GAS_REJECTED) ke Google Sheets">
-                  <i id="retryGasIcon" class="fa-solid fa-cloud-arrow-up"></i>
-                  <span id="retryGasLabel">Retry GAS</span>
-                </button>
-                <button type="button" onclick="fetchLiveAttendanceFeed(true)" class="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]" title="Segarkan Sekarang">
-                  <i id="liveRefreshIcon" class="fa-solid fa-arrows-rotate"></i>
-                </button>
-                <span id="scanCounterBadge" class="text-[11px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">0 log</span>
-              </div>
-            </div>
-
-            <!-- Filter Slot Scanner 1 / Scanner 2 -->
-            <div class="flex items-center justify-between gap-2 pt-0.5">
-              <div class="inline-flex items-center gap-1 bg-slate-950/90 p-1 rounded-xl border border-slate-800 text-[10px] font-extrabold">
-                <button type="button" id="filterSlotAll" onclick="setHistorySlotFilter('ALL')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white transition">
-                  Semua
-                </button>
-                <button type="button" id="filterSlot1" onclick="setHistorySlotFilter(1)" class="px-2.5 py-1 rounded-lg text-emerald-300 hover:bg-emerald-500/15 transition">
-                  Scanner 1
-                </button>
-                <button type="button" id="filterSlot2" onclick="setHistorySlotFilter(2)" class="px-2.5 py-1 rounded-lg text-cyan-300 hover:bg-cyan-500/15 transition">
-                  Scanner 2
-                </button>
-              </div>
-              <span id="historySlotSummary" class="text-[10px] font-mono text-slate-400 truncate">S1: 0 • S2: 0</span>
-            </div>
-          </div>
-
-          <div id="sessionHistoryList" class="divide-y divide-slate-800/80 max-h-56 lg:max-h-[340px] overflow-y-auto text-xs">
-            <div class="p-4 text-center text-slate-500">Memuat data kehadiran hari ini dari Supabase...</div>
-          </div>
-        </div>
-      </div>
-
-    </div>
-
-  </main>
+    </main>
+  </div>
 
   <!-- Pop-up Notifikasi: 2 Slot Kiri/Kanan (2 Scanner) & Kartu Tunggal Tengah (Kamera HD) -->
   <div id="notifOverlay" onclick="handleNotifOverlayClick(event)" class="fixed inset-0 bg-slate-950/70 z-50 hidden items-center justify-center p-4 cursor-pointer transition-opacity duration-75">
@@ -442,6 +523,88 @@
   </div>
 
   <script>
+    // Konfigurasi Login
+    const AUTH_USER = "administrator";
+    const AUTH_PASS = "Smppb@1990";
+    const AUTH_SESSION_KEY = "smp_pembangunan_scanner_auth_v1";
+    let isAuthenticated = false;
+    let isAppBootstrapped = false;
+
+    function toggleLoginPasswordVisibility() {
+      const passEl = document.getElementById("loginPassword");
+      const eyeIcon = document.getElementById("loginEyeIcon");
+      if (!passEl || !eyeIcon) return;
+      if (passEl.type === "password") {
+        passEl.type = "text";
+        eyeIcon.className = "fa-solid fa-eye-slash";
+      } else {
+        passEl.type = "password";
+        eyeIcon.className = "fa-solid fa-eye";
+      }
+    }
+
+    function handleLoginSubmit(e) {
+      if (e) e.preventDefault();
+      const userInp = document.getElementById("loginUsername");
+      const passInp = document.getElementById("loginPassword");
+      const errAlert = document.getElementById("loginErrorAlert");
+      const errText = document.getElementById("loginErrorText");
+
+      const uVal = (userInp ? userInp.value : "").trim();
+      const pVal = passInp ? passInp.value : "";
+
+      if (uVal === AUTH_USER && pVal === AUTH_PASS) {
+        isAuthenticated = true;
+        try {
+          sessionStorage.setItem(AUTH_SESSION_KEY, "1");
+        } catch (err) {}
+        if (errAlert) errAlert.classList.add("hidden");
+        unlockAppInterface();
+      } else {
+        if (errText) errText.textContent = "Username atau password tidak sesuai!";
+        if (errAlert) errAlert.classList.remove("hidden");
+        if (passInp) {
+          passInp.value = "";
+          passInp.focus();
+        }
+      }
+    }
+
+    function unlockAppInterface() {
+      const gate = document.getElementById("loginGate");
+      const app = document.getElementById("appContainer");
+      if (gate) gate.classList.add("hidden");
+      if (app) {
+        app.classList.remove("hidden");
+        app.classList.add("flex");
+      }
+      if (!isAppBootstrapped) {
+        isAppBootstrapped = true;
+        bootstrapScannerApp();
+      } else {
+        keepScannerInputFocused();
+      }
+    }
+
+    function handleLogout() {
+      isAuthenticated = false;
+      try {
+        sessionStorage.removeItem(AUTH_SESSION_KEY);
+      } catch (err) {}
+      stopCamera();
+      const gate = document.getElementById("loginGate");
+      const app = document.getElementById("appContainer");
+      const userInp = document.getElementById("loginUsername");
+      const passInp = document.getElementById("loginPassword");
+      if (app) {
+        app.classList.add("hidden");
+        app.classList.remove("flex");
+      }
+      if (gate) gate.classList.remove("hidden");
+      if (passInp) passInp.value = "";
+      if (userInp) userInp.focus();
+    }
+
     const SUPABASE_URL = "https://kjgobmqkrzbmwfgfqtuv.supabase.co";
     const SUPABASE_API_KEY = "sb_publishable_--H-qyuh3X1ahIpq8EjD2w_MiTtCEQO";
     const EDGE_PROCESS_SCAN_URL = `${SUPABASE_URL}/functions/v1/process-scan`;
@@ -1326,7 +1489,7 @@
     }
 
     async function fetchTodayScheduleFromGas() {
-      if (!navigator.onLine) return;
+      if (!isAuthenticated || !navigator.onLine) return;
       const gasUrl = getGasUrl();
       if (!gasUrl || !gasUrl.startsWith("http")) return;
 
@@ -1478,7 +1641,7 @@
     }
 
     async function syncUsersDirectoryFromSupabase() {
-      if (!navigator.onLine) return;
+      if (!isAuthenticated || !navigator.onLine) return;
       try {
         let res = await sb
           .from("users")
@@ -1650,6 +1813,7 @@
     }
 
     function keepScannerInputFocused() {
+      if (!isAuthenticated) return;
       if (deviceMode !== "MULTI_SCANNER") return;
       if (isModalOpen("configModal") || isModalOpen("serialPickerModal")) return;
       const multiInp = document.getElementById("multiScannerInput");
@@ -1755,6 +1919,7 @@
     }
 
     function processRawScannerPayload(rawText, sourceLabel = "Scanner 1 (HID)", forcedSlot = 0) {
+      if (!isAuthenticated) return;
       const codes = extractScannedCodes(rawText);
       if (codes.length === 0) return;
 
@@ -1798,6 +1963,7 @@
       const multiInput = document.getElementById("multiScannerInput");
 
       document.addEventListener("click", function(e) {
+        if (!isAuthenticated) return;
         if (deviceMode !== "MULTI_SCANNER") return;
         if (isModalOpen("configModal") || isModalOpen("serialPickerModal")) return;
         const tag = e.target ? e.target.tagName.toLowerCase() : "";
@@ -1808,6 +1974,7 @@
 
       if (multiInput) {
         multiInput.addEventListener("blur", function() {
+          if (!isAuthenticated) return;
           if (deviceMode === "MULTI_SCANNER" && !isModalOpen("configModal") && !isModalOpen("serialPickerModal")) {
             setTimeout(keepScannerInputFocused, 40);
           }
@@ -1867,6 +2034,7 @@
       }
 
       window.addEventListener("keydown", function(e) {
+        if (!isAuthenticated) return;
         if (deviceMode !== "MULTI_SCANNER") return;
         if (isModalOpen("configModal") || isModalOpen("serialPickerModal")) return;
         if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -1968,6 +2136,7 @@
 
     window.addEventListener("online", () => {
       updateNetworkUI();
+      if (!isAuthenticated) return;
       fetchTodayScheduleFromGas();
       syncUsersDirectoryFromSupabase();
       processSyncQueue();
@@ -1979,6 +2148,19 @@
     });
 
     document.addEventListener("DOMContentLoaded", () => {
+      try {
+        if (sessionStorage.getItem(AUTH_SESSION_KEY) === "1") {
+          isAuthenticated = true;
+          unlockAppInterface();
+          return;
+        }
+      } catch (err) {}
+
+      const userInp = document.getElementById("loginUsername");
+      if (userInp) userInp.focus();
+    });
+
+    function bootstrapScannerApp() {
       if (!localStorage.getItem(GAS_URL_KEY) && DEFAULT_GAS_URL) {
         localStorage.setItem(GAS_URL_KEY, DEFAULT_GAS_URL);
       }
@@ -2026,7 +2208,7 @@
       setInterval(evaluateAutoScanMode, 10000);
       subscribeScanLogsRealtime();
       startLiveFeedPolling();
-    });
+    }
 
     function getGasUrl() {
       return (localStorage.getItem(GAS_URL_KEY) || DEFAULT_GAS_URL).trim();
@@ -2421,7 +2603,7 @@
     }
 
     async function startCamera() {
-      if (deviceMode !== "CAMERA") return;
+      if (!isAuthenticated || deviceMode !== "CAMERA") return;
       unlockScannerAudio();
       stopCamera();
       const video = document.getElementById("videoPreview");
@@ -2508,12 +2690,18 @@
         videoStream.getTracks().forEach(track => track.stop());
         videoStream = null;
       }
-      document.getElementById("videoPreview").classList.add("hidden");
-      document.getElementById("scanTargetBox").classList.add("hidden");
-      document.getElementById("cameraPlaceholder").classList.remove("hidden");
-      document.getElementById("camStatusDot").className = "w-2.5 h-2.5 rounded-full bg-slate-500";
-      document.getElementById("camStatusText").textContent = "Kamera Dimatikan";
+      const videoEl = document.getElementById("videoPreview");
+      const targetBox = document.getElementById("scanTargetBox");
+      const placeholder = document.getElementById("cameraPlaceholder");
+      const dot = document.getElementById("camStatusDot");
+      const statusTxt = document.getElementById("camStatusText");
       const resBadge = document.getElementById("camResBadge");
+
+      if (videoEl) videoEl.classList.add("hidden");
+      if (targetBox) targetBox.classList.add("hidden");
+      if (placeholder) placeholder.classList.remove("hidden");
+      if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-slate-500";
+      if (statusTxt) statusTxt.textContent = "Kamera Dimatikan";
       if (resBadge) resBadge.classList.add("hidden");
     }
 
@@ -2569,6 +2757,7 @@
     }
 
     function handleDetectedCode(rawCode, sourceLabel = "Kamera HD") {
+      if (!isAuthenticated) return;
       const code = String(rawCode || "").trim();
       if (!code) return;
 
@@ -2584,6 +2773,7 @@
 
     function handleManualInput(e) {
       e.preventDefault();
+      if (!isAuthenticated) return;
       const inp = document.getElementById("manualCodeInput");
       const code = inp.value.trim();
       if (!code) return;
@@ -2593,6 +2783,7 @@
 
     function handleMultiScannerInput(e) {
       e.preventDefault();
+      if (!isAuthenticated) return;
       const inp = document.getElementById("multiScannerInput");
       const raw = inp.value.trim();
       if (!raw) return;
@@ -2613,6 +2804,7 @@
     }
 
     function submitScanEntry(code, sourceLabel = "Scanner 1 (HID)", scannerSlot = 0) {
+      if (!isAuthenticated) return;
       const cleanCode = String(code || "").trim();
       if (!cleanCode) return;
 
@@ -2773,7 +2965,7 @@
     }
 
     async function processSyncQueue() {
-      if (isSyncWorkerRunning || syncQueue.length === 0) return;
+      if (!isAuthenticated || isSyncWorkerRunning || syncQueue.length === 0) return;
 
       if (!navigator.onLine) {
         updateNetworkUI();
@@ -3281,7 +3473,7 @@
             "postgres_changes",
             { event: "*", schema: "public", table: "scan_logs" },
             () => {
-              fetchLiveAttendanceFeed(false);
+              if (isAuthenticated) fetchLiveAttendanceFeed(false);
             }
           )
           .subscribe();
@@ -3292,7 +3484,9 @@
       if (livePollTimer) clearTimeout(livePollTimer);
 
       const runLoop = async () => {
-        await fetchLiveAttendanceFeed(false);
+        if (isAuthenticated) {
+          await fetchLiveAttendanceFeed(false);
+        }
         livePollTimer = setTimeout(runLoop, LIVE_POLL_INTERVAL_MS);
       };
 
@@ -3300,7 +3494,7 @@
     }
 
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) {
+      if (!document.hidden && isAuthenticated) {
         if (syncQueue.length > 0) processSyncQueue();
         fetchLiveAttendanceFeed(false);
         keepScannerInputFocused();
@@ -3308,12 +3502,14 @@
     });
 
     window.addEventListener("focus", () => {
+      if (!isAuthenticated) return;
       if (syncQueue.length > 0) processSyncQueue();
       fetchLiveAttendanceFeed(false);
       keepScannerInputFocused();
     });
 
     async function fetchLiveAttendanceFeed(isManual = false) {
+      if (!isAuthenticated) return;
       if (isFetchingLiveFeed && !isManual && (Date.now() - fetchStartedAt) < 4000) {
         return;
       }
