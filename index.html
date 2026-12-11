@@ -143,7 +143,7 @@
                     <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
                     <p class="font-extrabold text-emerald-300">Mode 2 Scanner Terpisah (HID + Web Serial COM)</p>
                   </div>
-                  <p class="text-slate-400 leading-relaxed">Atur peran Scanner 1 atau Scanner 2 pada perangkat serial agar pindaian bersamaan masuk ke slot yang tepat.</p>
+                  <p class="text-slate-400 leading-relaxed">Scanner 1 memakai jalur HID/tertetap &amp; Scanner 2 memakai jalur Web Serial COM terpisah agar pindaian bersamaan masuk ke slot yang tepat.</p>
                 </div>
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
@@ -206,10 +206,10 @@
                 <span id="focusLockIndicator" class="inline-flex items-center gap-1.5 text-emerald-400 font-semibold">
                   <i class="fa-solid fa-crosshairs"></i> Kursor Terkunci Siap Scan (Scanner 1)
                 </span>
-                <span id="lastHwSource" class="font-mono text-[10px] text-slate-500">Scanner 1 (HID/Serial) • Scanner 2 (Serial)</span>
+                <span id="lastHwSource" class="font-mono text-[10px] text-slate-500">Scanner 1 (HID) • Scanner 2 (Web Serial COM)</span>
               </div>
               <form onsubmit="handleMultiScannerInput(event)" class="flex gap-2">
-                <input type="text" id="multiScannerInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Jalur Scanner 1 (HID) • Atur peran Scanner 1 / Scanner 2 di tombol atas..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-800 border-2 border-emerald-500/40 text-white text-xs focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/40" />
+                <input type="text" id="multiScannerInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Jalur Scanner 1 (HID) • Scanner 2 otomatis lewat Web Serial COM..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-800 border-2 border-emerald-500/40 text-white text-xs focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/40" />
                 <button type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shrink-0">Kirim</button>
               </form>
             </div>
@@ -435,17 +435,17 @@
     const NOTIF_DURATION_LATE_MS = 700;
     const NOTIF_DURATION_ERROR_MS = 900;
 
-    // Durasi pop-up khusus Mode Kamera HD (pas: jelas terbaca & tetap sigap)
+    // Durasi pop-up khusus Mode Kamera HD
     const CAMERA_NOTIF_DURATION_SUCCESS_MS = 1100;
     const CAMERA_NOTIF_DURATION_LATE_MS = 1300;
     const CAMERA_NOTIF_DURATION_ERROR_MS = 1500;
 
-    // Konstanta Sensitivitas Tinggi Scanner USB/Wireless & Kamera
+    // Konstanta Sensitivitas Tinggi Scanner USB/Wireless & Kamera (disesuaikan agar barcode tidak terpotong)
     const SAME_CODE_SILENT_IGNORE_MS = 6000;
     const CAMERA_DEBOUNCE_MS = 1200;
-    const SCANNER_BURST_GAP_MS = 55;
-    const SCANNER_AUTO_FLUSH_MS = 35;
-    const INPUT_AUTO_FLUSH_MS = 45;
+    const SCANNER_BURST_GAP_MS = 120;
+    const SCANNER_AUTO_FLUSH_MS = 90;
+    const INPUT_AUTO_FLUSH_MS = 110;
 
     // State Web Serial API untuk Scanner 1 & Scanner 2 (Jalur Terpisah dari HID)
     const serialSessions = {
@@ -558,6 +558,8 @@
     let sessionLogs = [];
     let notifTimeout = null;
     let activeNotifCode = "";
+    const notifQueue = [];
+    let isNotifShowing = false;
     let syncQueue = [];
     let isSyncWorkerRunning = false;
     let isManualRetryGasRunning = false;
@@ -1004,7 +1006,7 @@
 
       const state = scannerUnitState[unitNum];
       state.lastTs = Date.now();
-      if (params.rawCode) state.activeCode = params.rawCode;
+      if (params.rawCode) state.activeCode = String(params.rawCode).trim().toUpperCase();
       if (params.incrementCount) {
         state.count += 1;
       }
@@ -1014,7 +1016,7 @@
       }
 
       nameEl.textContent = params.title || "Terdeteksi";
-      subEl.textContent = params.subtitle || (unitNum === 2 ? "Jalur Terpisah • Web Serial API" : "Jalur Utama • HID / Serial");
+      subEl.textContent = params.subtitle || (unitNum === 2 ? "Jalur Terpisah • Web Serial API" : "Jalur Utama • HID Keyboard");
       if (params.timeText) {
         timeEl.textContent = params.timeText;
       }
@@ -1777,10 +1779,15 @@
             clearTimeout(inputAutoSubmitTimer);
             inputAutoSubmitTimer = null;
           }
+          if (hwFlushTimer) {
+            clearTimeout(hwFlushTimer);
+            hwFlushTimer = null;
+          }
+          hwScanBuffer = "";
+
           if (e.key === "Enter" || e.key === "Tab") {
             const val = multiInput.value.trim();
             multiInput.value = "";
-            hwScanBuffer = "";
             if (val.length >= 3) {
               e.preventDefault();
               processRawScannerPayload(val, "Scanner 1 (HID)", 1);
@@ -1812,7 +1819,7 @@
 
           inputAutoSubmitTimer = setTimeout(function() {
             const val = multiInput.value.trim();
-            if (val.length >= 4 && gap <= 95) {
+            if (val.length >= 4 && gap <= 160) {
               multiInput.value = "";
               processRawScannerPayload(val, "Scanner 1 (HID)", 1);
             }
@@ -2737,7 +2744,8 @@
 
           const results = await Promise.allSettled(
             batch.map(async (job) => {
-              const baseMetode = job.sourceLabel || "Scanner 1 (HID)";
+              const targetSlot = job.scannerSlot === 2 ? 2 : 1;
+              const baseMetode = job.sourceLabel || (targetSlot === 2 ? "Scanner 2 (Web Serial)" : "Scanner 1 (HID)");
               const offlineTag = job.isOfflineScan
                 ? ` • Offline Scan (${job.waktuScan} WIB)`
                 : "";
@@ -2790,18 +2798,18 @@
               const namaDisplay = formatUserDisplay(job.code, effectiveProfile);
               const verifiedLate = checkLateStatus(job.mode, job.waktuScan, effectiveProfile, job.code);
 
-              [1, 2].forEach(slotNum => {
-                if (scannerUnitState[slotNum].activeCode === job.code && effectiveProfile && effectiveProfile.nama) {
-                  const nEl = document.getElementById(`scannerName${slotNum}`);
-                  const sEl = document.getElementById(`scannerSub${slotNum}`);
-                  if (nEl) nEl.textContent = effectiveProfile.nama;
-                  if (sEl) {
-                    sEl.textContent = effectiveProfile.kelas_jabatan
-                      ? `${effectiveProfile.kelas_jabatan} • ${job.code}`
-                      : job.code;
-                  }
+              // Isolasi pembaruan kartu: hanya perbarui slot milik job ini bila masih menampilkan kode yang sama
+              const normJobCode = String(job.code || "").trim().toUpperCase();
+              if (scannerUnitState[targetSlot].activeCode === normJobCode && effectiveProfile && effectiveProfile.nama) {
+                const nEl = document.getElementById(`scannerName${targetSlot}`);
+                const sEl = document.getElementById(`scannerSub${targetSlot}`);
+                if (nEl) nEl.textContent = effectiveProfile.nama;
+                if (sEl) {
+                  sEl.textContent = effectiveProfile.kelas_jabatan
+                    ? `${effectiveProfile.kelas_jabatan} • ${job.code}`
+                    : job.code;
                 }
-              });
+              }
 
               const baseMsg = job.alasan
                 ? `Pulang Awal (${job.alasan}) tersimpan (${job.waktuScan}) • WA & Sheet diproses`
@@ -2895,7 +2903,26 @@
       }, 4000);
     }
 
-    function showSuccessModal(mode, namaUser, detailText, lateInfo = { isLate: false, text: "" }, subInfoText = "", rawCode = "", isPulangAwal = false) {
+    // Antrean notifikasi berurutan agar scan cepat Scanner 1 & 2 tidak saling menimpa
+    function enqueueNotifItem(payload) {
+      if (notifQueue.length >= 6) {
+        notifQueue.shift();
+      }
+      notifQueue.push(payload);
+      if (!isNotifShowing) {
+        flushNextNotifFromQueue();
+      }
+    }
+
+    function flushNextNotifFromQueue() {
+      if (notifQueue.length === 0) {
+        isNotifShowing = false;
+        activeNotifCode = "";
+        return;
+      }
+
+      isNotifShowing = true;
+      const item = notifQueue.shift();
       const overlay = document.getElementById("notifOverlay");
       const card = document.getElementById("notifCard");
       const circle = document.getElementById("notifIconCircle");
@@ -2906,14 +2933,13 @@
       const detailEl = document.getElementById("notifDetail");
       const lateNoteEl = document.getElementById("notifLateNote");
 
-      activeNotifCode = rawCode;
-      const isLate = Boolean(lateInfo && lateInfo.isLate) || String(detailText).toLowerCase().includes("terlambat");
-      nameEl.textContent = namaUser;
-      detailEl.textContent = detailText;
+      activeNotifCode = item.rawCode || "";
+      nameEl.textContent = item.title || "";
+      detailEl.textContent = item.detail || "";
 
       if (subEl) {
-        if (subInfoText) {
-          subEl.textContent = subInfoText;
+        if (item.subInfoText) {
+          subEl.textContent = item.subInfoText;
           subEl.classList.remove("hidden");
         } else {
           subEl.textContent = "";
@@ -2922,7 +2948,7 @@
       }
 
       if (lateNoteEl) {
-        if (isLate && mode === "IN") {
+        if (item.kind === "success" && item.isLate && item.mode === "IN") {
           lateNoteEl.textContent = "Terlambat";
           lateNoteEl.classList.remove("hidden");
         } else {
@@ -2931,13 +2957,19 @@
         }
       }
 
-      if (mode === "OUT") {
+      if (item.kind === "error") {
+        card.className = "bg-slate-900 border-2 border-rose-500 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl space-y-2.5 transform transition-all duration-75 scale-100";
+        circle.className = "w-16 h-16 mx-auto rounded-full bg-rose-500 text-white flex items-center justify-center text-3xl shadow-lg shadow-rose-500/30";
+        icon.className = "fa-solid fa-xmark";
+        badge.className = "inline-block px-3 py-0.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-rose-500/20 text-rose-300";
+        badge.textContent = "ABSENSI GAGAL";
+      } else if (item.mode === "OUT") {
         card.className = "bg-slate-900 border-2 border-blue-500 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl space-y-2.5 transform transition-all duration-75 scale-100";
         circle.className = "w-16 h-16 mx-auto rounded-full bg-blue-500 text-white flex items-center justify-center text-3xl shadow-lg shadow-blue-500/30";
         icon.className = "fa-solid fa-right-from-bracket";
         badge.className = "inline-block px-3 py-0.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-blue-500/20 text-blue-300";
-        badge.textContent = isPulangAwal ? "PULANG LEBIH AWAL BERHASIL" : "ABSEN PULANG BERHASIL";
-      } else if (isLate) {
+        badge.textContent = item.isPulangAwal ? "PULANG LEBIH AWAL BERHASIL" : "ABSEN PULANG BERHASIL";
+      } else if (item.isLate) {
         card.className = "bg-slate-900 border-2 border-amber-500 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl space-y-2.5 transform transition-all duration-75 scale-100";
         circle.className = "w-16 h-16 mx-auto rounded-full bg-amber-500 text-slate-950 flex items-center justify-center text-3xl shadow-lg shadow-amber-500/30";
         icon.className = "fa-solid fa-clock";
@@ -2954,72 +2986,69 @@
       overlay.classList.remove("hidden");
       overlay.classList.add("flex");
 
+      if (notifTimeout) clearTimeout(notifTimeout);
+      notifTimeout = setTimeout(() => {
+        overlay.classList.add("hidden");
+        overlay.classList.remove("flex");
+        notifTimeout = null;
+        setTimeout(flushNextNotifFromQueue, 60);
+      }, item.durationMs);
+    }
+
+    function showSuccessModal(mode, namaUser, detailText, lateInfo = { isLate: false, text: "" }, subInfoText = "", rawCode = "", isPulangAwal = false) {
+      const isLate = Boolean(lateInfo && lateInfo.isLate) || String(detailText).toLowerCase().includes("terlambat");
       const isCamMode = deviceMode === "CAMERA";
-      const displayDuration = isLate
+      const durationMs = isLate
         ? (isCamMode ? CAMERA_NOTIF_DURATION_LATE_MS : NOTIF_DURATION_LATE_MS)
         : (isCamMode ? CAMERA_NOTIF_DURATION_SUCCESS_MS : NOTIF_DURATION_SUCCESS_MS);
 
-      if (notifTimeout) clearTimeout(notifTimeout);
-      notifTimeout = setTimeout(() => {
-        hideNotifOverlay();
-      }, displayDuration);
+      enqueueNotifItem({
+        kind: "success",
+        mode,
+        title: namaUser,
+        detail: detailText,
+        isLate,
+        subInfoText,
+        rawCode,
+        isPulangAwal,
+        durationMs
+      });
     }
 
     function showErrorModal(displayTitle, errorMsg, rawCode = "") {
-      const overlay = document.getElementById("notifOverlay");
-      const card = document.getElementById("notifCard");
-      const circle = document.getElementById("notifIconCircle");
-      const icon = document.getElementById("notifIcon");
-      const badge = document.getElementById("notifBadge");
-      const subEl = document.getElementById("notifSubInfo");
-      const lateNoteEl = document.getElementById("notifLateNote");
-
-      activeNotifCode = rawCode;
-      if (lateNoteEl) {
-        lateNoteEl.textContent = "";
-        lateNoteEl.classList.add("hidden");
-      }
-      if (subEl) {
-        if (rawCode && !displayTitle.includes(rawCode)) {
-          subEl.textContent = `ID: ${rawCode}`;
-          subEl.classList.remove("hidden");
-        } else {
-          subEl.textContent = "";
-          subEl.classList.add("hidden");
-        }
-      }
-
-      card.className = "bg-slate-900 border-2 border-rose-500 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl space-y-2.5 transform transition-all duration-75 scale-100";
-      circle.className = "w-16 h-16 mx-auto rounded-full bg-rose-500 text-white flex items-center justify-center text-3xl shadow-lg shadow-rose-500/30";
-      icon.className = "fa-solid fa-xmark";
-      badge.className = "inline-block px-3 py-0.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-rose-500/20 text-rose-300";
-      badge.textContent = "ABSENSI GAGAL";
-      document.getElementById("notifName").textContent = displayTitle;
-      document.getElementById("notifDetail").textContent = errorMsg;
-
-      overlay.classList.remove("hidden");
-      overlay.classList.add("flex");
-
-      const errorDuration = deviceMode === "CAMERA"
+      const subInfoText = (rawCode && !displayTitle.includes(rawCode)) ? `ID: ${rawCode}` : "";
+      const durationMs = deviceMode === "CAMERA"
         ? CAMERA_NOTIF_DURATION_ERROR_MS
         : NOTIF_DURATION_ERROR_MS;
 
-      if (notifTimeout) clearTimeout(notifTimeout);
-      notifTimeout = setTimeout(() => {
-        hideNotifOverlay();
-      }, errorDuration);
+      enqueueNotifItem({
+        kind: "error",
+        mode: scanMode,
+        title: displayTitle,
+        detail: errorMsg,
+        isLate: false,
+        subInfoText,
+        rawCode,
+        isPulangAwal: false,
+        durationMs
+      });
     }
 
     function hideNotifOverlay() {
       const overlay = document.getElementById("notifOverlay");
       overlay.classList.add("hidden");
       overlay.classList.remove("flex");
-      activeNotifCode = "";
       if (notifTimeout) {
         clearTimeout(notifTimeout);
         notifTimeout = null;
       }
-      keepScannerInputFocused();
+      if (notifQueue.length > 0) {
+        flushNextNotifFromQueue();
+      } else {
+        isNotifShowing = false;
+        activeNotifCode = "";
+        keepScannerInputFocused();
+      }
     }
 
     function showResult(type, badgeText, titleText, descText, rawCode = "") {
