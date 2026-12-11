@@ -36,7 +36,7 @@
 </head>
 <body class="bg-slate-950 text-white min-h-screen flex flex-col justify-between">
 
-  <!-- HALAMAN LOGIN (Tampil Pertama Sebelum Aplikasi Dibuka) -->
+  <!-- HALAMAN LOGIN (Tampil Pertama Sebelum Aplikasi Dibuka & Otomatis Muncul Setelah Browser Close) -->
   <div id="loginGate" class="fixed inset-0 z-[100] bg-slate-950 flex items-center justify-center p-4 overflow-y-auto">
     <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5 my-auto">
       <div class="text-center space-y-2">
@@ -122,52 +122,64 @@
         </button>
       </form>
 
-      <!-- FORM 2: LUPA PASSWORD / RESET PASSWORD -->
+      <!-- FORM 2: LUPA PASSWORD / RESET PASSWORD VIA OTP WHATSAPP ADMIN -->
       <form id="forgotPasswordForm" onsubmit="handleForgotPasswordSubmit(event)" class="hidden space-y-3.5">
-        <div class="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-3 text-[11px] text-amber-200 leading-relaxed">
-          <i class="fa-solid fa-key text-amber-400 mr-1"></i>
-          Masukkan <b>Username</b> dan <b>Kode Pemulihan Admin</b> sekolah untuk membuat password baru.
+        <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-3 text-[11px] text-emerald-200 leading-relaxed">
+          <i class="fa-brands fa-whatsapp text-emerald-400 mr-1 text-xs"></i>
+          Kirim <b>Kode OTP 6 Digit</b> ke <b>WhatsApp Admin</b> terdaftar untuk memverifikasi identitas dan membuat password baru.
         </div>
 
+        <!-- Step 1: Username & Tombol Kirim OTP -->
         <div class="space-y-1.5">
           <label for="resetUsername" class="block text-xs font-bold text-slate-300">Username Akun</label>
-          <div class="relative">
-            <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 text-xs">
-              <i class="fa-solid fa-user"></i>
-            </span>
-            <input
-              type="text"
-              id="resetUsername"
-              required
-              placeholder="Contoh: administrator"
-              class="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-500/30"
-            />
-          </div>
-        </div>
-
-        <div class="space-y-1.5">
-          <label for="resetRecoveryKey" class="block text-xs font-bold text-slate-300">Kode Pemulihan Admin</label>
-          <div class="relative">
-            <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 text-xs">
-              <i class="fa-solid fa-shield-halved"></i>
-            </span>
-            <input
-              type="password"
-              id="resetRecoveryKey"
-              required
-              placeholder="Masukkan kode pemulihan..."
-              class="w-full pl-9 pr-10 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-500/30"
-            />
+          <div class="flex gap-2">
+            <div class="relative flex-1">
+              <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 text-xs">
+                <i class="fa-solid fa-user"></i>
+              </span>
+              <input
+                type="text"
+                id="resetUsername"
+                required
+                placeholder="Contoh: administrator"
+                class="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/30"
+              />
+            </div>
             <button
               type="button"
-              onclick="togglePasswordField('resetRecoveryKey', 'recoveryEyeIcon')"
-              class="absolute inset-y-0 right-3 flex items-center text-slate-400 hover:text-slate-200 text-xs"
+              id="btnSendAdminOtp"
+              onclick="requestAdminWhatsappOtp()"
+              class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-400 text-white font-extrabold text-xs transition shrink-0 flex items-center gap-1.5 shadow-md shadow-emerald-600/20"
             >
-              <i id="recoveryEyeIcon" class="fa-solid fa-eye"></i>
+              <i id="sendOtpIcon" class="fa-brands fa-whatsapp"></i>
+              <span id="sendOtpBtnText">Kirim OTP</span>
             </button>
           </div>
         </div>
 
+        <!-- Step 2: Kotak Input OTP 6 Digit -->
+        <div id="otpVerificationSection" class="space-y-2 pt-0.5">
+          <div class="flex items-center justify-between">
+            <label class="block text-xs font-bold text-slate-300">Kode OTP 6 Digit (WhatsApp Admin)</label>
+            <span id="otpStatusBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">
+              Belum Dikirim
+            </span>
+          </div>
+
+          <div id="otpBoxGroup" class="grid grid-cols-6 gap-2">
+            <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="one-time-code" aria-label="Digit OTP 1" class="otp-digit-box w-full h-11 text-center text-base font-extrabold rounded-xl bg-slate-800 border-2 border-slate-700 text-white focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/30 transition" />
+            <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit OTP 2" class="otp-digit-box w-full h-11 text-center text-base font-extrabold rounded-xl bg-slate-800 border-2 border-slate-700 text-white focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/30 transition" />
+            <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit OTP 3" class="otp-digit-box w-full h-11 text-center text-base font-extrabold rounded-xl bg-slate-800 border-2 border-slate-700 text-white focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/30 transition" />
+            <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit OTP 4" class="otp-digit-box w-full h-11 text-center text-base font-extrabold rounded-xl bg-slate-800 border-2 border-slate-700 text-white focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/30 transition" />
+            <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit OTP 5" class="otp-digit-box w-full h-11 text-center text-base font-extrabold rounded-xl bg-slate-800 border-2 border-slate-700 text-white focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/30 transition" />
+            <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit OTP 6" class="otp-digit-box w-full h-11 text-center text-base font-extrabold rounded-xl bg-slate-800 border-2 border-slate-700 text-white focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/30 transition" />
+          </div>
+          <p class="text-[10px] text-slate-400">
+            Mendukung tempel (paste) 6 digit langsung dari WhatsApp. Berlaku 5 menit.
+          </p>
+        </div>
+
+        <!-- Step 3: Password Baru -->
         <div class="space-y-1.5">
           <label for="resetNewPassword" class="block text-xs font-bold text-slate-300">Password Baru</label>
           <div class="relative">
@@ -219,9 +231,10 @@
         <div class="pt-1 space-y-2">
           <button
             type="submit"
+            id="btnSubmitResetPassword"
             class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-amber-500/20 transition flex items-center justify-center gap-2"
           >
-            <i class="fa-solid fa-rotate"></i> Simpan Password Baru
+            <i class="fa-solid fa-shield-check"></i> Verifikasi OTP &amp; Simpan Password Baru
           </button>
           <button
             type="button"
@@ -234,7 +247,7 @@
       </form>
 
       <p class="text-center text-[11px] text-slate-500">
-        Sistem Presensi Digital • SMP Pembangunan
+        Sistem Presensi Digital • Auto-Logout Saat Browser Ditutup
       </p>
     </div>
   </div>
@@ -446,7 +459,7 @@
                 <video id="videoPreview" playsinline autoplay muted class="hidden"></video>
                 <canvas id="scanCanvas" class="hidden"></canvas>
 
-                <!-- Bingkai Target Scan Lebih Luas (82%) -->
+                <!-- Bingkai Target Scan -->
                 <div id="scanTargetBox" class="hidden absolute inset-0 pointer-events-none flex items-center justify-center">
                   <div id="targetFrame" class="w-64 h-64 sm:w-72 sm:h-72 border-2 border-emerald-400/85 rounded-2xl relative shadow-[0_0_0_9999px_rgba(2,6,23,0.35)]">
                     <div id="laserLine" class="scan-laser"></div>
@@ -685,14 +698,133 @@
   </div>
 
   <script>
-    // Konfigurasi Login & Reset Password
+    const SUPABASE_URL = "https://kjgobmqkrzbmwfgfqtuv.supabase.co";
+    const SUPABASE_API_KEY = "sb_publishable_--H-qyuh3X1ahIpq8EjD2w_MiTtCEQO";
+    const EDGE_PROCESS_SCAN_URL = `${SUPABASE_URL}/functions/v1/process-scan`;
+    const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbytFH-lXi2e5tZVqlTl5YkRcT124hrEaRriDhYYr9tFUaHlMD5WH4ZsRCcj4vkSR1eu/exec";
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_API_KEY);
+
+    // Konfigurasi Login, Auto-Logout Saat Browser Ditutup & Reset Password OTP WhatsApp Admin
     const AUTH_USER = "administrator";
     const DEFAULT_AUTH_PASS = "Smppb@1990";
-    const ADMIN_RECOVERY_KEY = "SMPPB-ADMIN-2026";
     const AUTH_PASS_STORAGE_KEY = "smp_pembangunan_scanner_pass_v1";
     const AUTH_SESSION_KEY = "smp_pembangunan_scanner_auth_v1";
+    const AUTH_HEARTBEAT_KEY = "smp_pembangunan_scanner_heartbeat_v1";
+    const AUTH_CLOSED_FLAG_KEY = "smp_pembangunan_scanner_closed_v1";
+    const ADMIN_OTP_STATE_KEY = "smp_pembangunan_admin_otp_state_v1";
+    const OTP_VALID_DURATION_MS = 5 * 60 * 1000;
+    const OTP_RESEND_COOLDOWN_SEC = 60;
+    const BROWSER_CLOSE_GRACE_MS = 4500; // Toleransi 4,5 detik hanya untuk refresh/reload halaman, di atas itu = browser ditutup
+
     let isAuthenticated = false;
     let isAppBootstrapped = false;
+    let isSendingAdminOtp = false;
+    let otpCooldownInterval = null;
+    let activeOtpRecord = null;
+    let authHeartbeatInterval = null;
+    const TAB_INSTANCE_ID = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+    function markBrowserSessionAlive() {
+      if (!isAuthenticated) return;
+      try {
+        sessionStorage.setItem(AUTH_SESSION_KEY, "1");
+        localStorage.removeItem(AUTH_CLOSED_FLAG_KEY);
+        localStorage.setItem(AUTH_HEARTBEAT_KEY, JSON.stringify({
+          ts: Date.now(),
+          tabId: TAB_INSTANCE_ID
+        }));
+      } catch (e) {}
+    }
+
+    function clearBrowserSessionOnClose(markClosedFlag = true) {
+      try {
+        sessionStorage.removeItem(AUTH_SESSION_KEY);
+        localStorage.removeItem(AUTH_HEARTBEAT_KEY);
+        if (markClosedFlag) {
+          localStorage.setItem(AUTH_CLOSED_FLAG_KEY, String(Date.now()));
+        }
+      } catch (e) {}
+    }
+
+    function startSessionHeartbeat() {
+      stopSessionHeartbeat();
+      markBrowserSessionAlive();
+      authHeartbeatInterval = setInterval(() => {
+        if (isAuthenticated && !document.hidden) {
+          markBrowserSessionAlive();
+        }
+      }, 1500);
+    }
+
+    function stopSessionHeartbeat() {
+      if (authHeartbeatInterval) {
+        clearInterval(authHeartbeatInterval);
+        authHeartbeatInterval = null;
+      }
+    }
+
+    function isStoredSessionValidAfterLoad() {
+      try {
+        const hasSessionFlag = sessionStorage.getItem(AUTH_SESSION_KEY) === "1";
+        if (!hasSessionFlag) return false;
+
+        const closedAtRaw = localStorage.getItem(AUTH_CLOSED_FLAG_KEY);
+        const hbRaw = localStorage.getItem(AUTH_HEARTBEAT_KEY);
+        if (!hbRaw) {
+          clearBrowserSessionOnClose(false);
+          return false;
+        }
+
+        const hbData = JSON.parse(hbRaw);
+        const elapsed = Date.now() - Number(hbData.ts || 0);
+
+        // Jika tab/browser sempat ditutup (pagehide/beforeunload) dan bukan reload cepat (< 4.5 detik)
+        if (closedAtRaw && elapsed > BROWSER_CLOSE_GRACE_MS) {
+          clearBrowserSessionOnClose(false);
+          return false;
+        }
+
+        // Jika selisih heartbeat lebih dari toleransi reload, anggap browser sempat ditutup
+        if (elapsed > BROWSER_CLOSE_GRACE_MS) {
+          clearBrowserSessionOnClose(false);
+          return false;
+        }
+
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    // Event saat browser / tab di HP atau Komputer ditutup (Close)
+    window.addEventListener("pagehide", () => {
+      if (isAuthenticated) {
+        stopSessionHeartbeat();
+        clearBrowserSessionOnClose(true);
+      }
+    });
+
+    window.addEventListener("beforeunload", () => {
+      if (isAuthenticated) {
+        stopSessionHeartbeat();
+        clearBrowserSessionOnClose(true);
+      }
+    });
+
+    // Jika halaman dipulihkan dari bfcache browser HP/desktop setelah ditutup
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted && isAuthenticated) {
+        handleLogout(true);
+      }
+    });
+
+    // Sinkronisasi logout antar-tab jika salah satu tab menekan Keluar
+    window.addEventListener("storage", (e) => {
+      if (e.key === AUTH_HEARTBEAT_KEY && !e.newValue && isAuthenticated) {
+        handleLogout(false);
+      }
+    });
 
     function getActiveAuthPassword() {
       try {
@@ -706,6 +838,281 @@
       try {
         localStorage.setItem(AUTH_PASS_STORAGE_KEY, newPass);
       } catch (e) {}
+    }
+
+    function saveAdminOtpState(stateObj) {
+      activeOtpRecord = stateObj;
+      try {
+        if (stateObj) {
+          sessionStorage.setItem(ADMIN_OTP_STATE_KEY, JSON.stringify(stateObj));
+        } else {
+          sessionStorage.removeItem(ADMIN_OTP_STATE_KEY);
+        }
+      } catch (e) {}
+    }
+
+    function loadAdminOtpState() {
+      try {
+        const raw = sessionStorage.getItem(ADMIN_OTP_STATE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.code && parsed.expiresAt > Date.now()) {
+          activeOtpRecord = parsed;
+          return parsed;
+        }
+      } catch (e) {}
+      activeOtpRecord = null;
+      return null;
+    }
+
+    function generateSixDigitOtp() {
+      const array = new Uint32Array(1);
+      if (window.crypto && window.crypto.getRandomValues) {
+        window.crypto.getRandomValues(array);
+        return String(100000 + (array[0] % 900000));
+      }
+      return String(Math.floor(100000 + Math.random() * 900000));
+    }
+
+    function getOtpBoxes() {
+      return Array.from(document.querySelectorAll("#otpBoxGroup .otp-digit-box"));
+    }
+
+    function getEnteredOtpCode() {
+      return getOtpBoxes().map(box => (box.value || "").replace(/\D/g, "")).join("");
+    }
+
+    function clearOtpBoxes() {
+      const boxes = getOtpBoxes();
+      boxes.forEach(box => {
+        box.value = "";
+        box.classList.remove("border-emerald-400", "bg-emerald-950/30");
+      });
+    }
+
+    function updateOtpBoxesHighlight() {
+      const boxes = getOtpBoxes();
+      boxes.forEach(box => {
+        if (box.value && /^\d$/.test(box.value)) {
+          box.classList.add("border-emerald-400", "bg-emerald-950/30");
+        } else {
+          box.classList.remove("border-emerald-400", "bg-emerald-950/30");
+        }
+      });
+    }
+
+    function setupOtpDigitInputs() {
+      const boxes = getOtpBoxes();
+      if (boxes.length !== 6) return;
+
+      boxes.forEach((box, idx) => {
+        box.addEventListener("input", (e) => {
+          const digits = String(e.target.value || "").replace(/\D/g, "");
+          if (!digits) {
+            box.value = "";
+            updateOtpBoxesHighlight();
+            return;
+          }
+
+          if (digits.length > 1) {
+            for (let offset = 0; offset < digits.length && (idx + offset) < boxes.length; offset++) {
+              boxes[idx + offset].value = digits[offset];
+            }
+            updateOtpBoxesHighlight();
+            const nextIdx = Math.min(idx + digits.length, boxes.length - 1);
+            boxes[nextIdx].focus();
+            if (getEnteredOtpCode().length === 6) {
+              document.getElementById("resetNewPassword")?.focus();
+            }
+            return;
+          }
+
+          box.value = digits[0];
+          updateOtpBoxesHighlight();
+
+          if (idx < boxes.length - 1) {
+            boxes[idx + 1].focus();
+            boxes[idx + 1].select();
+          } else if (getEnteredOtpCode().length === 6) {
+            document.getElementById("resetNewPassword")?.focus();
+          }
+        });
+
+        box.addEventListener("keydown", (e) => {
+          if (e.key === "Backspace") {
+            if (box.value) {
+              box.value = "";
+              updateOtpBoxesHighlight();
+              e.preventDefault();
+            } else if (idx > 0) {
+              boxes[idx - 1].value = "";
+              updateOtpBoxesHighlight();
+              boxes[idx - 1].focus();
+              e.preventDefault();
+            }
+          } else if (e.key === "ArrowLeft" && idx > 0) {
+            e.preventDefault();
+            boxes[idx - 1].focus();
+            boxes[idx - 1].select();
+          } else if (e.key === "ArrowRight" && idx < boxes.length - 1) {
+            e.preventDefault();
+            boxes[idx + 1].focus();
+            boxes[idx + 1].select();
+          }
+        });
+
+        box.addEventListener("paste", (e) => {
+          e.preventDefault();
+          const pastedText = (e.clipboardData || window.clipboardData)?.getData("text") || "";
+          const digits = pastedText.replace(/\D/g, "").slice(0, 6);
+          if (!digits) return;
+
+          const startIdx = digits.length === 6 ? 0 : idx;
+          for (let i = 0; i < digits.length && (startIdx + i) < boxes.length; i++) {
+            boxes[startIdx + i].value = digits[i];
+          }
+          updateOtpBoxesHighlight();
+
+          const focusTargetIdx = Math.min(startIdx + digits.length, boxes.length - 1);
+          boxes[focusTargetIdx].focus();
+          if (getEnteredOtpCode().length === 6) {
+            document.getElementById("resetNewPassword")?.focus();
+          }
+        });
+
+        box.addEventListener("focus", () => {
+          box.select();
+        });
+      });
+    }
+
+    function startOtpResendCooldown(seconds = OTP_RESEND_COOLDOWN_SEC) {
+      if (otpCooldownInterval) {
+        clearInterval(otpCooldownInterval);
+        otpCooldownInterval = null;
+      }
+      const btn = document.getElementById("btnSendAdminOtp");
+      const btnText = document.getElementById("sendOtpBtnText");
+      const icon = document.getElementById("sendOtpIcon");
+      if (!btn || !btnText) return;
+
+      let remaining = seconds;
+      btn.disabled = true;
+      if (icon) icon.className = "fa-solid fa-hourglass-half";
+      btnText.textContent = `Ulang (${remaining}d)`;
+
+      otpCooldownInterval = setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          clearInterval(otpCooldownInterval);
+          otpCooldownInterval = null;
+          btn.disabled = false;
+          if (icon) icon.className = "fa-brands fa-whatsapp";
+          btnText.textContent = "Kirim Ulang";
+        } else {
+          btnText.textContent = `Ulang (${remaining}d)`;
+        }
+      }, 1000);
+    }
+
+    async function requestAdminWhatsappOtp() {
+      if (isSendingAdminOtp) return;
+      hideAuthAlerts();
+
+      const usernameVal = (document.getElementById("resetUsername")?.value || "").trim();
+      if (!usernameVal) {
+        showAuthError("Masukkan username akun terlebih dahulu!");
+        document.getElementById("resetUsername")?.focus();
+        return;
+      }
+
+      if (usernameVal !== AUTH_USER) {
+        showAuthError("Username tidak ditemukan!");
+        document.getElementById("resetUsername")?.focus();
+        return;
+      }
+
+      if (!navigator.onLine) {
+        showAuthError("Tidak ada koneksi internet untuk mengirim OTP ke WhatsApp Admin.");
+        return;
+      }
+
+      const btn = document.getElementById("btnSendAdminOtp");
+      const btnText = document.getElementById("sendOtpBtnText");
+      const icon = document.getElementById("sendOtpIcon");
+      const statusBadge = document.getElementById("otpStatusBadge");
+
+      isSendingAdminOtp = true;
+      if (btn) btn.disabled = true;
+      if (icon) icon.className = "fa-solid fa-spinner fa-spin";
+      if (btnText) btnText.textContent = "Mengirim...";
+
+      const generatedOtp = generateSixDigitOtp();
+      const expiresAt = Date.now() + OTP_VALID_DURATION_MS;
+
+      try {
+        const response = await fetch(EDGE_PROCESS_SCAN_URL, {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${SUPABASE_API_KEY}`,
+            "apikey": SUPABASE_API_KEY,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            action: "request_admin_otp",
+            username: usernameVal,
+            otp: generatedOtp,
+            expires_in_minutes: 5,
+            message: `Kode OTP Reset Password Scanner Absensi SMP Pembangunan: *${generatedOtp}* (berlaku 5 menit). Jangan bagikan kode ini kepada siapa pun.`
+          })
+        });
+
+        let respData = {};
+        try {
+          respData = await response.json();
+        } catch (parseErr) {}
+
+        if (!response.ok || respData.success === false) {
+          throw new Error(respData.error || respData.message || `Gagal mengirim OTP (HTTP ${response.status})`);
+        }
+
+        const authoritativeOtp = (respData && respData.otp && /^\d{6}$/.test(String(respData.otp)))
+          ? String(respData.otp)
+          : generatedOtp;
+
+        saveAdminOtpState({
+          code: authoritativeOtp,
+          expiresAt,
+          username: usernameVal,
+          serverVerified: Boolean(respData && respData.server_otp === true)
+        });
+
+        clearOtpBoxes();
+        if (statusBadge) {
+          statusBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
+          statusBadge.textContent = "Terkirim ke WA Admin";
+        }
+
+        const targetInfo = respData && respData.masked_phone
+          ? ` (${respData.masked_phone})`
+          : "";
+        showAuthSuccess(`Kode OTP 6 digit telah dikirim ke WhatsApp Admin${targetInfo}. Silakan masukkan kode di bawah.`);
+        startOtpResendCooldown(OTP_RESEND_COOLDOWN_SEC);
+
+        const boxes = getOtpBoxes();
+        if (boxes[0]) boxes[0].focus();
+      } catch (err) {
+        if (btn) btn.disabled = false;
+        if (icon) icon.className = "fa-brands fa-whatsapp";
+        if (btnText) btnText.textContent = "Kirim OTP";
+        if (statusBadge) {
+          statusBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300";
+          statusBadge.textContent = "Gagal Kirim";
+        }
+        showAuthError(`Gagal mengirim OTP ke WhatsApp Admin: ${err.message || err}`);
+      } finally {
+        isSendingAdminOtp = false;
+      }
     }
 
     function togglePasswordField(inputId, iconId) {
@@ -756,13 +1163,28 @@
         if (loginForm) loginForm.classList.add("hidden");
         if (forgotForm) forgotForm.classList.remove("hidden");
         if (titleEl) titleEl.textContent = "Reset Password Admin";
-        if (subEl) subEl.textContent = "Pemulihan Akses Scanner • SMP Pembangunan";
-        if (iconEl) iconEl.className = "fa-solid fa-key";
+        if (subEl) subEl.textContent = "Verifikasi OTP WhatsApp • SMP Pembangunan";
+        if (iconEl) iconEl.className = "fa-brands fa-whatsapp";
+
         const currentUserVal = (document.getElementById("loginUsername")?.value || "").trim();
         const resetUserInp = document.getElementById("resetUsername");
         if (resetUserInp) {
           resetUserInp.value = currentUserVal || AUTH_USER;
-          document.getElementById("resetRecoveryKey")?.focus();
+        }
+
+        const existingOtp = loadAdminOtpState();
+        const statusBadge = document.getElementById("otpStatusBadge");
+        if (existingOtp && statusBadge) {
+          statusBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
+          statusBadge.textContent = "OTP Aktif";
+          getOtpBoxes()[0]?.focus();
+        } else {
+          clearOtpBoxes();
+          if (statusBadge) {
+            statusBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400";
+            statusBadge.textContent = "Belum Dikirim";
+          }
+          document.getElementById("btnSendAdminOtp")?.focus();
         }
       } else {
         if (forgotForm) forgotForm.classList.add("hidden");
@@ -785,9 +1207,7 @@
 
       if (uVal === AUTH_USER && pVal === getActiveAuthPassword()) {
         isAuthenticated = true;
-        try {
-          sessionStorage.setItem(AUTH_SESSION_KEY, "1");
-        } catch (err) {}
+        startSessionHeartbeat();
         unlockAppInterface();
       } else {
         showAuthError("Username atau password tidak sesuai!");
@@ -798,10 +1218,12 @@
       }
     }
 
-    function handleForgotPasswordSubmit(e) {
+    async function handleForgotPasswordSubmit(e) {
       if (e) e.preventDefault();
+      hideAuthAlerts();
+
       const uVal = (document.getElementById("resetUsername")?.value || "").trim();
-      const keyVal = (document.getElementById("resetRecoveryKey")?.value || "").trim();
+      const enteredOtp = getEnteredOtpCode();
       const newPass = document.getElementById("resetNewPassword")?.value || "";
       const confirmPass = document.getElementById("resetConfirmPassword")?.value || "";
 
@@ -810,31 +1232,91 @@
         return;
       }
 
-      if (keyVal !== ADMIN_RECOVERY_KEY) {
-        showAuthError("Kode Pemulihan Admin tidak valid!");
+      if (enteredOtp.length !== 6) {
+        showAuthError("Masukkan lengkap 6 digit kode OTP dari WhatsApp Admin!");
+        const firstEmpty = getOtpBoxes().find(b => !b.value) || getOtpBoxes()[0];
+        firstEmpty?.focus();
         return;
       }
 
       if (newPass.length < 6) {
         showAuthError("Password baru minimal 6 karakter!");
+        document.getElementById("resetNewPassword")?.focus();
         return;
       }
 
       if (newPass !== confirmPass) {
         showAuthError("Konfirmasi password baru tidak cocok!");
+        document.getElementById("resetConfirmPassword")?.focus();
         return;
       }
 
-      setActiveAuthPassword(newPass);
+      const storedOtp = activeOtpRecord || loadAdminOtpState();
+      if (!storedOtp) {
+        showAuthError("Belum ada kode OTP aktif atau kode sudah kedaluwarsa. Klik 'Kirim OTP' terlebih dahulu.");
+        return;
+      }
 
-      document.getElementById("resetRecoveryKey").value = "";
-      document.getElementById("resetNewPassword").value = "";
-      document.getElementById("resetConfirmPassword").value = "";
-      document.getElementById("loginUsername").value = AUTH_USER;
-      document.getElementById("loginPassword").value = "";
+      if (Date.now() > storedOtp.expiresAt) {
+        saveAdminOtpState(null);
+        clearOtpBoxes();
+        showAuthError("Kode OTP telah kedaluwarsa (lebih dari 5 menit). Silakan kirim ulang OTP.");
+        return;
+      }
 
-      switchAuthView("LOGIN");
-      showAuthSuccess("Password berhasil diperbarui! Silakan login dengan password baru.");
+      const submitBtn = document.getElementById("btnSubmitResetPassword");
+      const originalBtnHtml = submitBtn ? submitBtn.innerHTML : "";
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Memverifikasi OTP...';
+      }
+
+      try {
+        if (storedOtp.serverVerified && navigator.onLine) {
+          const verifyRes = await fetch(EDGE_PROCESS_SCAN_URL, {
+            method: "POST",
+            headers: {
+              "Authorization": `Bearer ${SUPABASE_API_KEY}`,
+              "apikey": SUPABASE_API_KEY,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              action: "verify_admin_otp",
+              username: uVal,
+              otp: enteredOtp
+            })
+          });
+          const verifyJson = await verifyRes.json().catch(() => ({}));
+          if (!verifyRes.ok || verifyJson.success === false) {
+            throw new Error(verifyJson.error || verifyJson.message || "Kode OTP tidak valid!");
+          }
+        } else if (enteredOtp !== storedOtp.code || uVal !== storedOtp.username) {
+          throw new Error("Kode OTP 6 digit tidak sesuai! Periksa kembali pesan WhatsApp Admin.");
+        }
+
+        setActiveAuthPassword(newPass);
+        saveAdminOtpState(null);
+        if (otpCooldownInterval) {
+          clearInterval(otpCooldownInterval);
+          otpCooldownInterval = null;
+        }
+
+        clearOtpBoxes();
+        document.getElementById("resetNewPassword").value = "";
+        document.getElementById("resetConfirmPassword").value = "";
+        document.getElementById("loginUsername").value = AUTH_USER;
+        document.getElementById("loginPassword").value = "";
+
+        switchAuthView("LOGIN");
+        showAuthSuccess("OTP terverifikasi & password berhasil diperbarui! Silakan login dengan password baru.");
+      } catch (err) {
+        showAuthError(err.message || "Gagal memverifikasi kode OTP.");
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = originalBtnHtml;
+        }
+      }
     }
 
     function toggleChangePassModal() {
@@ -909,11 +1391,10 @@
       }
     }
 
-    function handleLogout() {
+    function handleLogout(showClosedNotice = false) {
       isAuthenticated = false;
-      try {
-        sessionStorage.removeItem(AUTH_SESSION_KEY);
-      } catch (err) {}
+      stopSessionHeartbeat();
+      clearBrowserSessionOnClose(false);
       stopCamera();
       const gate = document.getElementById("loginGate");
       const app = document.getElementById("appContainer");
@@ -925,16 +1406,12 @@
       }
       if (gate) gate.classList.remove("hidden");
       switchAuthView("LOGIN");
+      if (showClosedNotice) {
+        showAuthError("Sesi otomatis dikunci karena browser ditutup. Silakan login kembali.");
+      }
       if (passInp) passInp.value = "";
       if (userInp) userInp.focus();
     }
-
-    const SUPABASE_URL = "https://kjgobmqkrzbmwfgfqtuv.supabase.co";
-    const SUPABASE_API_KEY = "sb_publishable_--H-qyuh3X1ahIpq8EjD2w_MiTtCEQO";
-    const EDGE_PROCESS_SCAN_URL = `${SUPABASE_URL}/functions/v1/process-scan`;
-    const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbytFH-lXi2e5tZVqlTl5YkRcT124hrEaRriDhYYr9tFUaHlMD5WH4ZsRCcj4vkSR1eu/exec";
-
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_API_KEY);
 
     const GAS_URL_KEY = "smp_pembangunan_gas_webapp_url";
     const DAILY_LOCK_PREFIX = "smp_pembangunan_absen_harian_";
@@ -945,11 +1422,9 @@
     const SERIAL_ROLE_ASSIGNMENTS_KEY = "smp_pembangunan_serial_role_assignments_v1";
     const LIVE_POLL_INTERVAL_MS = 1800;
 
-    // Pengaturan jam otomatis sederhana (05:00 Masuk, 09:00 Pulang)
-    const AUTO_MASUK_START_HOUR = 5;  // 05:00 WIB
-    const AUTO_PULANG_START_HOUR = 9; // 09:00 WIB
+    const AUTO_MASUK_START_HOUR = 5;
+    const AUTO_PULANG_START_HOUR = 9;
 
-    // Durasi 1,4 - 1,7 detik untuk Scanner 1 & 2 maupun Mode Kamera HD
     const NOTIF_DURATION_SUCCESS_MS = 1400;
     const NOTIF_DURATION_LATE_MS = 1550;
     const NOTIF_DURATION_ERROR_MS = 1700;
@@ -958,20 +1433,18 @@
     const CAMERA_NOTIF_DURATION_LATE_MS = 1550;
     const CAMERA_NOTIF_DURATION_ERROR_MS = 1700;
 
-    // Konstanta Sensitivitas Tinggi Scanner USB/Wireless & Kamera
     const SAME_CODE_SILENT_IGNORE_MS = 6000;
     const CAMERA_DEBOUNCE_MS = 1200;
     const SCANNER_BURST_GAP_MS = 120;
     const SCANNER_AUTO_FLUSH_MS = 90;
     const INPUT_AUTO_FLUSH_MS = 110;
 
-    // State Web Serial API untuk Scanner 1 & Scanner 2 (Jalur Terpisah dari HID)
     const serialSessions = {
       1: { port: null, reader: null, keepReading: false, lineBuffer: "", label: "" },
       2: { port: null, reader: null, keepReading: false, lineBuffer: "", label: "" }
     };
     let serialPickerCandidates = [];
-    let historySlotFilter = "ALL"; // "ALL" | 1 | 2
+    let historySlotFilter = "ALL";
 
     function getWibNowParts() {
       const parts = new Intl.DateTimeFormat("en-GB", {
@@ -2472,14 +2945,17 @@
     });
 
     document.addEventListener("DOMContentLoaded", () => {
-      try {
-        if (sessionStorage.getItem(AUTH_SESSION_KEY) === "1") {
-          isAuthenticated = true;
-          unlockAppInterface();
-          return;
-        }
-      } catch (err) {}
+      setupOtpDigitInputs();
 
+      // Hanya pulihkan jika halaman di-reload cepat (< 4.5 detik); jika browser HP/komputer sempat ditutup -> wajib login ulang
+      if (isStoredSessionValidAfterLoad()) {
+        isAuthenticated = true;
+        startSessionHeartbeat();
+        unlockAppInterface();
+        return;
+      }
+
+      clearBrowserSessionOnClose(false);
       const userInp = document.getElementById("loginUsername");
       if (userInp) userInp.focus();
     });
@@ -3818,6 +4294,7 @@
 
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && isAuthenticated) {
+        markBrowserSessionAlive();
         if (syncQueue.length > 0) processSyncQueue();
         fetchLiveAttendanceFeed(false);
         keepScannerInputFocused();
@@ -3826,6 +4303,7 @@
 
     window.addEventListener("focus", () => {
       if (!isAuthenticated) return;
+      markBrowserSessionAlive();
       if (syncQueue.length > 0) processSyncQueue();
       fetchLiveAttendanceFeed(false);
       keepScannerInputFocused();
