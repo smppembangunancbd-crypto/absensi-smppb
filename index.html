@@ -45,7 +45,7 @@
         </div>
         <div>
           <h1 class="font-extrabold text-sm sm:text-base leading-tight">Scanner Absensi Live</h1>
-          <p class="text-[11px] text-emerald-400 font-semibold">SMP Pembangunan • Siswa, Guru &amp; Kepsek • Server-Time Sync</p>
+          <p class="text-[11px] text-emerald-400 font-semibold">SMP Pembangunan • Siswa, Guru &amp; Kepsek</p>
         </div>
       </div>
       <div class="flex items-center gap-1.5">
@@ -82,28 +82,25 @@
     <div id="offlineBanner" class="hidden bg-amber-500/15 border border-amber-500/40 rounded-2xl px-3.5 py-2.5 text-xs text-amber-200 flex items-center justify-between gap-3">
       <div class="flex items-center gap-2.5">
         <i class="fa-solid fa-wifi text-amber-400"></i>
-        <span><b>Mode Offline Aktif:</b> Koneksi internet terputus. Hasil scan &amp; jam absen tetap tersimpan lokal dan otomatis dikirim saat internet menyala kembali.</span>
+        <span><b>Mode Offline Aktif:</b> Hasil scan &amp; waktu absen tetap tersimpan lokal dan otomatis dikirim saat internet menyala kembali.</span>
       </div>
       <span id="offlinePendingCount" class="shrink-0 font-mono text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/25 text-amber-300">0 antrean</span>
     </div>
 
-    <!-- Baris Atas: Info Jadwal + Jam Server + Mode Masuk/Pulang -->
+    <!-- Baris Atas: Jadwal Sederhana (05:00 Masuk / 09:00 Pulang) + Mode Masuk/Pulang -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
-      <div class="lg:col-span-6 bg-slate-900/90 border border-slate-800 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-[11px]">
+      <div class="lg:col-span-6 bg-slate-900/90 border border-slate-800 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
         <div class="flex items-center gap-2 text-slate-300 min-w-0">
           <i class="fa-regular fa-clock text-emerald-400 shrink-0"></i>
           <div class="min-w-0">
             <div id="scheduleInfoText" class="truncate leading-tight">
-              Siswa: 07:00–14:00 • Guru: 07:00–13:30
+              Masuk: <b>05:00 WIB</b> • Pulang: <b>09:00 WIB</b>
             </div>
-            <div class="flex items-center gap-1.5 mt-0.5 text-[10px]">
-              <span id="serverClockDisplay" class="font-mono font-bold text-emerald-300">--:--:-- WIB</span>
-              <span id="serverClockSyncBadge" class="px-1.5 py-0.2 rounded bg-slate-800 text-slate-400 font-semibold">Sinkronisasi server...</span>
-            </div>
+            <div class="mt-0.5 text-[10px] font-mono font-bold text-emerald-300" id="wibClockDisplay">--:--:-- WIB</div>
           </div>
         </div>
         <button type="button" id="btnAutoModeToggle" onclick="toggleAutoMode()" class="shrink-0 px-2.5 py-1 rounded-full font-extrabold text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition">
-          <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>AUTO JADWAL: ON
+          <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>AUTO: ON
         </button>
       </div>
 
@@ -360,8 +357,11 @@
     const OFFLINE_QUEUE_KEY = "smp_pembangunan_offline_sync_queue_v1";
     const USERS_CACHE_KEY = "smp_pembangunan_users_cache_v2";
     const SCHEDULE_CACHE_KEY = "smp_pembangunan_schedule_cache_v3";
-    const SERVER_OFFSET_KEY = "smp_pembangunan_supabase_time_offset_ms";
     const LIVE_POLL_INTERVAL_MS = 1800;
+
+    // Pengaturan jam otomatis sederhana (05:00 Masuk, 09:00 Pulang)
+    const AUTO_MASUK_START_HOUR = 5;  // 05:00 WIB
+    const AUTO_PULANG_START_HOUR = 9; // 09:00 WIB
 
     // Durasi pop-up ringkas agar siap menerima siswa berikutnya seketika
     const NOTIF_DURATION_SUCCESS_MS = 550;
@@ -375,54 +375,8 @@
     const SCANNER_AUTO_FLUSH_MS = 35;
     const INPUT_AUTO_FLUSH_MS = 45;
 
-    // State Kalibrasi Waktu Server Supabase
-    let serverTimeOffsetMs = Number(localStorage.getItem(SERVER_OFFSET_KEY) || "0") || 0;
-    let isServerTimeSynced = false;
-
-    function getServerNow() {
-      return new Date(Date.now() + serverTimeOffsetMs);
-    }
-
-    function updateServerTimeFromHeader(responseObj, rttMs = 0) {
-      if (!responseObj || !responseObj.headers) return;
-      const dateHeader = responseObj.headers.get("date");
-      if (!dateHeader) return;
-      const serverMs = Date.parse(dateHeader);
-      if (isNaN(serverMs)) return;
-
-      // Kompensasi setengah waktu perjalanan jaringan (RTT / 2)
-      const estimatedNowServerMs = serverMs + Math.round(rttMs / 2);
-      serverTimeOffsetMs = estimatedNowServerMs - Date.now();
-      isServerTimeSynced = true;
-
-      try {
-        localStorage.setItem(SERVER_OFFSET_KEY, String(serverTimeOffsetMs));
-      } catch (e) {}
-
-      renderServerClockUI();
-      evaluateAutoScanMode();
-    }
-
-    async function syncServerTimeFromSupabase() {
-      if (!navigator.onLine) {
-        renderServerClockUI();
-        return;
-      }
-      try {
-        const t0 = performance.now();
-        const res = await fetch(`${SUPABASE_URL}/rest/v1/`, {
-          method: "HEAD",
-          headers: { apikey: SUPABASE_API_KEY },
-          cache: "no-store"
-        });
-        const rtt = performance.now() - t0;
-        updateServerTimeFromHeader(res, rtt);
-      } catch (e) {
-        renderServerClockUI();
-      }
-    }
-
-    function getServerWibParts() {
+    // Helper Waktu WIB Lokal Perangkat (Tanpa Kalibrasi Server)
+    function getWibNowParts() {
       const parts = new Intl.DateTimeFormat("en-GB", {
         timeZone: "Asia/Jakarta",
         year: "numeric",
@@ -432,7 +386,7 @@
         minute: "2-digit",
         second: "2-digit",
         hour12: false
-      }).formatToParts(getServerNow());
+      }).formatToParts(new Date());
 
       const map = {};
       parts.forEach(p => { map[p.type] = p.value; });
@@ -447,7 +401,7 @@
     }
 
     function getCurrentWibMinutes() {
-      const p = getServerWibParts();
+      const p = getWibNowParts();
       return (parseInt(p.hour, 10) * 60) + parseInt(p.minute, 10);
     }
 
@@ -455,30 +409,15 @@
       const dayStr = new Intl.DateTimeFormat("en-US", {
         timeZone: "Asia/Jakarta",
         weekday: "short"
-      }).format(getServerNow());
+      }).format(new Date());
       return dayStr === "Fri" ? 5 : 1;
     }
 
-    function renderServerClockUI() {
-      const clockEl = document.getElementById("serverClockDisplay");
-      const badgeEl = document.getElementById("serverClockSyncBadge");
-      const p = getServerWibParts();
-
-      if (clockEl) {
-        clockEl.textContent = `${p.hour}:${p.minute}:${p.second} WIB`;
-      }
-      if (badgeEl) {
-        const diffSec = Math.round(Math.abs(serverTimeOffsetMs) / 1000);
-        if (isServerTimeSynced) {
-          badgeEl.className = "px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 font-semibold";
-          badgeEl.textContent = diffSec >= 5
-            ? `Server Sync (Koreksi ${diffSec}d)`
-            : "Server Sync OK";
-        } else {
-          badgeEl.className = "px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 font-semibold";
-          badgeEl.textContent = serverTimeOffsetMs !== 0 ? "Cache Server" : "Menunggu Server...";
-        }
-      }
+    function renderWibClockUI() {
+      const clockEl = document.getElementById("wibClockDisplay");
+      if (!clockEl) return;
+      const p = getWibNowParts();
+      clockEl.textContent = `${p.hour}:${p.minute}:${p.second} WIB`;
     }
 
     let scanMode = "IN";
@@ -639,7 +578,7 @@
     }
 
     function getTodayWibDateStr() {
-      const p = getServerWibParts();
+      const p = getWibNowParts();
       return `${p.year}-${p.month}-${p.day}`;
     }
 
@@ -1286,7 +1225,7 @@
       const normalizedCode = String(code || "").trim().toUpperCase();
       const records = getDailyAttendanceRecord();
       if (!records[normalizedCode]) records[normalizedCode] = {};
-      const p = getServerWibParts();
+      const p = getWibNowParts();
       records[normalizedCode][mode] = infoText || `${p.hour}:${p.minute}`;
       try {
         localStorage.setItem(getTodayDateKey(), JSON.stringify(records));
@@ -1313,9 +1252,8 @@
       } catch (e) {}
     }
 
-    window.addEventListener("online", async () => {
+    window.addEventListener("online", () => {
       updateNetworkUI();
-      await syncServerTimeFromSupabase();
       fetchTodayScheduleFromGas();
       syncUsersDirectoryFromSupabase();
       processSyncQueue();
@@ -1324,10 +1262,9 @@
 
     window.addEventListener("offline", () => {
       updateNetworkUI();
-      renderServerClockUI();
     });
 
-    document.addEventListener("DOMContentLoaded", async () => {
+    document.addEventListener("DOMContentLoaded", () => {
       if (!localStorage.getItem(GAS_URL_KEY) && DEFAULT_GAS_URL) {
         localStorage.setItem(GAS_URL_KEY, DEFAULT_GAS_URL);
       }
@@ -1335,11 +1272,9 @@
       document.getElementById("gasUrlInput").value = savedUrl;
       updateUrlAlertVisibility();
 
-      // Sinkronkan waktu server Supabase terlebih dahulu sebelum memuat jadwal
-      renderServerClockUI();
-      setInterval(renderServerClockUI, 1000);
-      await syncServerTimeFromSupabase();
-      setInterval(syncServerTimeFromSupabase, 60000);
+      // Jam WIB langsung dari perangkat (tanpa sinkronisasi server)
+      renderWibClockUI();
+      setInterval(renderWibClockUI, 1000);
 
       loadScheduleCache();
       loadUsersCache();
@@ -1502,7 +1437,7 @@
       if (!btn) return;
       if (isAutoScheduleMode) {
         btn.className = "shrink-0 px-2.5 py-1 rounded-full font-extrabold text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition";
-        btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles mr-1"></i>AUTO JADWAL: ON';
+        btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles mr-1"></i>AUTO: ON';
       } else {
         btn.className = "shrink-0 px-2.5 py-1 rounded-full font-extrabold text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 transition";
         btn.innerHTML = '<i class="fa-solid fa-hand mr-1"></i>MANUAL (Klik Auto)';
@@ -1523,36 +1458,23 @@
         todayGuruScheduleConfig = buildDefaultGuruSchedule();
       }
 
-      const siswaMasuk = timeToMinutes(todayScheduleConfig.jamMasuk || "07:00");
-      const siswaPulang = timeToMinutes(todayScheduleConfig.jamPulang || "14:00");
-      const guruMasuk = timeToMinutes(todayGuruScheduleConfig.jamMasuk || "07:00");
-      const guruPulang = timeToMinutes(todayGuruScheduleConfig.jamPulang || "13:30");
-
-      const earliestMasuk = Math.min(siswaMasuk, guruMasuk);
-      const bukaMasukMinutes = Math.max(0, earliestMasuk - 120);
-
-      // Buka mode pulang 30 menit sebelum jam pulang paling awal (15 menit saat pulang awal)
-      const siswaOffset = todayScheduleConfig.isPulangAwal ? 15 : 30;
-      const guruOffset = todayGuruScheduleConfig.isPulangAwal ? 15 : 30;
-      const bukaPulangSiswa = Math.max(bukaMasukMinutes + 120, siswaPulang - siswaOffset);
-      const bukaPulangGuru = Math.max(bukaMasukMinutes + 120, guruPulang - guruOffset);
-      const bukaPulangMinutes = Math.min(bukaPulangSiswa, bukaPulangGuru);
-
       const infoEl = document.getElementById("scheduleInfoText");
       if (infoEl) {
-        if (todayScheduleConfig.statusHari === "Libur" && todayGuruScheduleConfig.statusHari === "Libur") {
-          infoEl.textContent = "Jadwal Hari Ini: HARI LIBUR";
-        } else if (todayScheduleConfig.isPulangAwal && todayScheduleConfig.alasanPulangAwal) {
-          infoEl.innerHTML = `<span class="text-amber-300 font-bold">PULANG AWAL (${todayScheduleConfig.jamPulang}):</span> ${todayScheduleConfig.alasanPulangAwal}`;
+        if (todayScheduleConfig.isPulangAwal && todayScheduleConfig.alasanPulangAwal) {
+          infoEl.innerHTML = `<span class="text-amber-300 font-bold">PULANG AWAL:</span> ${todayScheduleConfig.alasanPulangAwal}`;
         } else {
-          infoEl.innerHTML = `Siswa: <b>${todayScheduleConfig.jamMasuk}–${todayScheduleConfig.jamPulang}</b> • Guru: <b>${todayGuruScheduleConfig.jamMasuk}–${todayGuruScheduleConfig.jamPulang}</b>`;
+          infoEl.innerHTML = `Masuk: <b>05:00 WIB</b> • Pulang: <b>09:00 WIB</b>`;
         }
       }
 
       if (!isAutoScheduleMode) return;
 
+      const bukaMasukMinutes = AUTO_MASUK_START_HOUR * 60;   // 05:00 WIB (300 menit)
+      const bukaPulangMinutes = AUTO_PULANG_START_HOUR * 60; // 09:00 WIB (540 menit)
       const nowMinutes = getCurrentWibMinutes();
-      const targetMode = nowMinutes >= bukaPulangMinutes ? "OUT" : "IN";
+
+      // Pukul 05:00 - 08:59 -> MASUK, mulai pukul 09:00 -> PULANG
+      const targetMode = (nowMinutes >= bukaMasukMinutes && nowMinutes < bukaPulangMinutes) ? "IN" : "OUT";
       if (scanMode !== targetMode) {
         setScanMode(targetMode, false);
       }
@@ -2009,8 +1931,8 @@
         : `${roleTag} • ${cleanCode}`;
       const displayTitleFull = formatUserDisplay(cleanCode, cachedProfile);
 
-      // Gunakan jam terkalibrasi dari server Supabase (WIB)
-      const wibParts = getServerWibParts();
+      // Jam lokal WIB perangkat
+      const wibParts = getWibNowParts();
       const waktuScan = `${wibParts.hour}:${wibParts.minute}`;
       const timeNow = `${wibParts.hour}:${wibParts.minute}:${wibParts.second}`;
       const tanggalScan = `${wibParts.year}-${wibParts.month}-${wibParts.day}`;
@@ -2118,7 +2040,8 @@
         timeNow,
         isLate: lateInfo.isLate,
         lateText: lateInfo.text,
-        allowOutWithoutIn: true
+        allowOutWithoutIn: true,
+        isOfflineScan: isOfflineNow
       });
       persistOfflineQueue();
       updateSyncBadge();
@@ -2145,13 +2068,23 @@
 
           const results = await Promise.allSettled(
             batch.map(async (job) => {
+              const baseMetode = job.sourceLabel || "Scanner USB/Wireless";
+              const offlineTag = job.isOfflineScan
+                ? ` • Offline Scan (${job.waktuScan} WIB)`
+                : "";
+
               const insertPayload = {
                 id_user: job.code,
                 mode: job.mode,
-                metode: job.sourceLabel || "Scanner USB/Wireless"
+                metode: `${baseMetode}${offlineTag}`
               };
+
               if (job.alasan) {
-                insertPayload.alasan = job.alasan;
+                insertPayload.alasan = job.isOfflineScan
+                  ? `${job.alasan} [Scan Offline ${job.waktuScan} WIB]`
+                  : job.alasan;
+              } else if (job.isOfflineScan) {
+                insertPayload.alasan = `Scan Offline pukul ${job.waktuScan} WIB`;
               }
 
               const { error: insertErr } = await sb
@@ -2490,7 +2423,6 @@
 
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
-        syncServerTimeFromSupabase();
         if (syncQueue.length > 0) processSyncQueue();
         fetchLiveAttendanceFeed(false);
         keepScannerInputFocused();
@@ -2498,7 +2430,6 @@
     });
 
     window.addEventListener("focus", () => {
-      syncServerTimeFromSupabase();
       if (syncQueue.length > 0) processSyncQueue();
       fetchLiveAttendanceFeed(false);
       keepScannerInputFocused();
@@ -2537,7 +2468,7 @@
         updateNetworkUI();
         mergeSupabaseScanLogsFeed(Array.isArray(data) ? data : []);
 
-        const p = getServerWibParts();
+        const p = getWibNowParts();
         if (updEl) updEl.textContent = `Supabase Live • ${p.hour}:${p.minute}:${p.second}`;
         if (dot) dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping";
       } catch (e) {
@@ -2610,7 +2541,7 @@
         if (isBrandNew) knownRowKeys.add(keyUnique);
 
         const lateInfo = checkLateStatus(mode, jamWib, profile, idUser);
-        const isPulangAwal = mode === "OUT" && !isKepsekRow && Boolean(alasan);
+        const isPulangAwal = mode === "OUT" && !isKepsekRow && Boolean(alasan) && !alasan.startsWith("Scan Offline");
         const modeText = mode === "OUT"
           ? (isPulangAwal ? `Pulang Awal (${alasan})` : "Pulang")
           : (lateInfo.isLate ? "Masuk • Terlambat" : "Masuk • Hadir");
