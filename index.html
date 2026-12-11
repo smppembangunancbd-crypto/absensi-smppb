@@ -162,6 +162,9 @@
                 <i class="fa-solid fa-flask-vial text-amber-400"></i> Uji Coba Tanpa Fisik:
               </span>
               <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" onclick="jalankkanUjiCobaBersamaanSerentak(true)" class="px-2.5 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 font-extrabold transition">
+                  <i class="fa-solid fa-bolt mr-1"></i>Bersamaan (0ms)
+                </button>
                 <button type="button" onclick="jalankkanUjiCobaDuaScanner(true)" class="px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-extrabold transition">
                   <i class="fa-solid fa-vial mr-1"></i>Uji Aman (Dry-Run)
                 </button>
@@ -1430,6 +1433,64 @@
       return ["252601002", "252601003"];
     }
 
+    async function jalankkanUjiCobaBersamaanSerentak(dryRun = true) {
+      unlockScannerAudio();
+      const [kode1Raw, kode2Raw] = ambilSampelKodeUji();
+      const kode1 = sanitizeScanText(kode1Raw) || "252601002";
+      const kode2 = sanitizeScanText(kode2Raw) || "252601003";
+
+      const originalSubmit = window.submitScanEntry;
+      const tMulai = performance.now();
+
+      if (dryRun) {
+        window.submitScanEntry = function(code, sourceLabel, scannerSlot) {
+          const bersih = sanitizeScanText(code);
+          if (!bersih) return;
+          const wib = getWibNowParts();
+          const jam = `${wib.hour}:${wib.minute}:${wib.second}`;
+          const profile = getCachedUserProfile(bersih);
+          const nama = profile && profile.nama ? sanitizeScanText(profile.nama) : `ID: ${bersih}`;
+          const deltaMs = Math.round(performance.now() - tMulai);
+          const sub = profile && profile.kelas_jabatan
+            ? `${sanitizeScanText(profile.kelas_jabatan)} • +${deltaMs}ms`
+            : `Bersamaan +${deltaMs}ms • ${bersih}`;
+
+          if (scannerSlot === 1 || scannerSlot === 2) {
+            updateScannerUnitCard(scannerSlot, {
+              rawCode: bersih,
+              status: "success",
+              badgeText: `0ms (${deltaMs}ms)`,
+              title: nama,
+              subtitle: sub,
+              timeText: jam,
+              incrementCount: true
+            });
+          }
+          showResult("success", "BERSAMAAN (0ms)", `${nama} & ID ${kode2}`, "Scanner 1 (HID) dan Scanner 2 (Web Serial) dipicu serentak.");
+        };
+      }
+
+      // Picu Scanner 1 (HID) dan Scanner 2 (Web Serial) serentak dalam Promise.all
+      await Promise.all([
+        Promise.resolve().then(() => {
+          processRawScannerPayload(`${kode1}\n`, "Scanner 1 (HID)", 1);
+        }),
+        Promise.resolve().then(() => {
+          serialScanner2LineBuffer = sanitizeScanText(serialScanner2LineBuffer) + `${kode2}\r\n`;
+          consumeSerialScanner2Buffer();
+        })
+      ]);
+
+      if (dryRun) {
+        setTimeout(() => {
+          window.submitScanEntry = originalSubmit;
+          keepScannerInputFocused();
+        }, 200);
+      } else {
+        keepScannerInputFocused();
+      }
+    }
+
     function jalankkanUjiCobaDuaScanner(dryRun = true) {
       unlockScannerAudio();
       const [kode1Raw, kode2Raw] = ambilSampelKodeUji();
@@ -1465,10 +1526,8 @@
         };
       }
 
-      // Jalur 1: HID (Scanner 1)
       processRawScannerPayload(`${kode1}\n`, "Scanner 1 (HID)", 1);
 
-      // Jalur 2: Web Serial (Scanner 2) dipecah jadi 2 chunk + CRLF hampir bersamaan
       setTimeout(() => {
         const separuh = Math.ceil(kode2.length / 2);
         serialScanner2LineBuffer = sanitizeScanText(serialScanner2LineBuffer) + kode2.slice(0, separuh);
