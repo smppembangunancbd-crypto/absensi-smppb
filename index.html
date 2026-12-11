@@ -462,14 +462,14 @@
     const AUTO_MASUK_START_HOUR = 5;  // 05:00 WIB
     const AUTO_PULANG_START_HOUR = 9; // 09:00 WIB
 
-    // Durasi menengah (1 - 1,5 detik), disamakan untuk Scanner 1 & 2 maupun Mode Kamera HD
-    const NOTIF_DURATION_SUCCESS_MS = 1100;
-    const NOTIF_DURATION_LATE_MS = 1350;
-    const NOTIF_DURATION_ERROR_MS = 1500;
+    // Durasi 1,5 - 2 detik untuk Scanner 1 & 2 maupun Mode Kamera HD
+    const NOTIF_DURATION_SUCCESS_MS = 1500;
+    const NOTIF_DURATION_LATE_MS = 1750;
+    const NOTIF_DURATION_ERROR_MS = 2000;
 
-    const CAMERA_NOTIF_DURATION_SUCCESS_MS = 1100;
-    const CAMERA_NOTIF_DURATION_LATE_MS = 1350;
-    const CAMERA_NOTIF_DURATION_ERROR_MS = 1500;
+    const CAMERA_NOTIF_DURATION_SUCCESS_MS = 1500;
+    const CAMERA_NOTIF_DURATION_LATE_MS = 1750;
+    const CAMERA_NOTIF_DURATION_ERROR_MS = 2000;
 
     // Konstanta Sensitivitas Tinggi Scanner USB/Wireless & Kamera
     const SAME_CODE_SILENT_IGNORE_MS = 6000;
@@ -2618,7 +2618,6 @@
 
       const resolvedSlot = scannerSlot === 2 ? 2 : 1;
 
-      // Langsung tutup pop-up sebelumnya pada slot/mode aktif saat ada pindaian baru
       if (deviceMode === "CAMERA") {
         hideNotifCameraCard();
       } else if (scannerSlot === 1 || scannerSlot === 2) {
